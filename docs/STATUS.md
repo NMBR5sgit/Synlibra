@@ -36,7 +36,7 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 ## Latest test results
 
 `./scripts/regression.ps1` on Windows 11, Go 1.27.4, 2026-12-18:
-**117 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
+**118 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
 Sixteen packages. Phase 4 added an authorization suite against a real SQLite
 database covering every AUTHZ §17 group, a concurrency test (no allow after
 revocation commit), API tests over the real pipe, and core denial-audit

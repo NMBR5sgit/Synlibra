@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/synlibra/synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
 )
 
 // A real schema-v1 database (as created by Phase 0-3 builds) upgrades to v2:

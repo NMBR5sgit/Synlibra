@@ -12,14 +12,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/authorization"
-	"github.com/synlibra/synlibra/internal/clock"
-	"github.com/synlibra/synlibra/internal/config"
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ids"
-	"github.com/synlibra/synlibra/internal/platform"
-	"github.com/synlibra/synlibra/internal/storage"
-	"github.com/synlibra/synlibra/internal/storage/blobs"
+	"github.com/NMBR5sgit/Synlibra/internal/authorization"
+	"github.com/NMBR5sgit/Synlibra/internal/clock"
+	"github.com/NMBR5sgit/Synlibra/internal/config"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/platform"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/storage/blobs"
 )
 
 // Identity holds the bootstrap identifiers of an initialized Core.

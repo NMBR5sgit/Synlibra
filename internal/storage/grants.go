@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/synlibra/synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
 )
 
 // Grant mirrors permission_grants (AUTHZ §5.1, positive grants only).

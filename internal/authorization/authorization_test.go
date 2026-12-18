@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/clock"
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ids"
-	"github.com/synlibra/synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/clock"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 // Tests run against a real SQLite database (no storage mocks). Section

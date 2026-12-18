@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ids"
-	"github.com/synlibra/synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 // writeBlobNote stores a blob-backed active note with its audit event and

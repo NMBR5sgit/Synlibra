@@ -6,8 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/synlibra/synlibra/internal/authorization"
-	"github.com/synlibra/synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/authorization"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 // denialAuditor records authorization denials (AUTHZ §14.1). Denials can be

@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	"github.com/synlibra/synlibra/internal/api/protocol"
-	"github.com/synlibra/synlibra/internal/authorization"
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ids"
-	"github.com/synlibra/synlibra/internal/platform"
-	"github.com/synlibra/synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/api/protocol"
+	"github.com/NMBR5sgit/Synlibra/internal/authorization"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/platform"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 type authzFixture struct {

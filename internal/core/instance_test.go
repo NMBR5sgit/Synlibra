@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/synlibra/synlibra/internal/config"
-	"github.com/synlibra/synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/config"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
 )
 
 func testConfig(t *testing.T) config.Config {

@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"os"
 
-	"github.com/synlibra/synlibra/internal/clock"
-	"github.com/synlibra/synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/clock"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
 )
 
 // VerifyDatabaseFile opens a database file read-only (without migrating it)

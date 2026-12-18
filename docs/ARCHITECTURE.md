@@ -25,7 +25,7 @@ tiers exist.
 
 | Concern | Decision | Rationale |
 |---|---|---|
-| Language | Go 1.27 (module `github.com/synlibra/synlibra`) | Single static binary per platform. The API spec's suggested `cmd/`+`internal/` layout is native Go. Strong stdlib crypto (`crypto/ed25519`, `crypto/sha256`) and concurrency and context-cancellation primitives. No C toolchain required. |
+| Language | Go 1.27 (module `github.com/NMBR5sgit/Synlibra`) | Single static binary per platform. The API spec's suggested `cmd/`+`internal/` layout is native Go. Strong stdlib crypto (`crypto/ed25519`, `crypto/sha256`) and concurrency and context-cancellation primitives. No C toolchain required. |
 | Database | SQLite via `modernc.org/sqlite` (pure Go) | DB spec mandates SQLite. A pure-Go driver gives reproducible builds without cgo (no gcc on the build host). |
 | Windows IPC | Named pipe `\\.\pipe\synlibra-core-v1` via `github.com/Microsoft/go-winio` | A mature Microsoft-maintained library. It supports SDDL security descriptors. The client process identity is resolved via `GetNamedPipeClientProcessId` → process token → user SID (`golang.org/x/sys/windows`). |
 | Unix IPC | Unix domain socket, owner-only directory/socket, `SO_PEERCRED`/`getpeereid` | API spec §2.3. |

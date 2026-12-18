@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/synlibra/synlibra/internal/authorization"
-	"github.com/synlibra/synlibra/internal/canonjson"
-	"github.com/synlibra/synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/authorization"
+	"github.com/NMBR5sgit/Synlibra/internal/canonjson"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
 )
 
 var update = flag.Bool("update", false, "regenerate generated schema files")

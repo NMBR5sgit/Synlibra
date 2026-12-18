@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/synlibra/synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
 )
 
 func digest(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }

@@ -27,3 +27,7 @@
 - SETTINGS_LAYOUT: departments = team scope with own assets; Department Admin bundle; full bundle set covering Dashboard 5 permission areas (Main Admin, Dept Admin, Curator, Contributor, Viewer, Machine Manager, People Manager, Incident Manager, Auditor, Legal, Security & Keys, Billing).
 - R-14: people<->machines many-to-many; machine / installation (per OS user Core) / person; time-bounded links; acknowledgments per person; shared OS account = department/group assignment only. Phase 10 adds installation identity.
 - Bundles: Machine Manager renamed Device Manager; Legal excludes release; new Legal Hold Release add-on bundle.
+- Bug: GroupsOf walked through disabled groups (members of a disabled sub-department inherited parent membership). Fixed in the recursive CTE; TestDisabledGroupCutsTransitiveMembership.
+- Sub-departments documented (nesting, policy stacks down, admin flows down; Phase 10: team grants cover descendants).
+- Module path -> github.com/NMBR5sgit/Synlibra (48 files). Remote origin = https://github.com/NMBR5sgit/Synlibra (SHA-256 repo; local is SHA-1 -> push blocked, awaiting owner decision).
+- Regression 118/0; linux/darwin vet clean.

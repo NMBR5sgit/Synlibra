@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/api/protocol"
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/api/protocol"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 // Feature identifiers advertised only when their methods are registered.

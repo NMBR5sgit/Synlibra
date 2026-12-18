@@ -111,6 +111,33 @@ department or team transfer updates the policy and acknowledgments that apply
   is permission-aware with clear scope indicators (Dashboard §29), so other
   departments' assets do not appear at all.
 
+### Sub-departments
+
+Departments nest to any depth, for example Engineering → Platform → Storage.
+The same model scales from a small business to a very large organization:
+- A small business uses no departments, or one flat level.
+- A large organization builds the hierarchy it needs.
+- No separate product tier or mode is involved.
+
+- **Membership flows upward.** A Platform member is also an Engineering
+  member, so Engineering policy applies to Platform. This is already
+  implemented (`GroupsOf`, transitive). Cycles are rejected by a DB trigger.
+- **A disabled sub-department cuts the chain.** Its members stop inheriting
+  the parent's membership and policy, and stop receiving the parent's grants.
+  Fixed and tested (`TestDisabledGroupCutsTransitiveMembership`).
+- **Policy stacks down the tree:** organization, then department, then
+  sub-department. Each level can add requirements but cannot weaken a
+  mandatory requirement from above (AUTHZ §7).
+- **Administration flows downward.** A Department Admin of Engineering manages
+  Platform and Storage. An admin of Platform cannot manage Engineering or
+  sibling sub-departments.
+  - Delegation stays within the delegator's subtree and authority (§5).
+  - Phase 10 requirement: a `team`-scope grant must cover descendant teams.
+    Today it matches only the exact team, which is fail-closed.
+- **Moving a sub-department** to a new parent is an audited policy change.
+  Members' applicable policy and acknowledgments are recomputed, and
+  acknowledgments that remain valid are kept (Dashboard API §17.4).
+
 ### Bundles
 
 Each bundle can be granted organization-wide or for a single department. The

@@ -9,9 +9,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/storage"
-	"github.com/synlibra/synlibra/internal/storage/blobs"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/storage/blobs"
 )
 
 // BackupManifest describes a backup directory (DB spec §12).

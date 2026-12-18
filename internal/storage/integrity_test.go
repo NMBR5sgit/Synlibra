@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/ids"
-	"github.com/synlibra/synlibra/internal/storage/blobs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/storage/blobs"
 )
 
 // blobResource creates an active resource whose content lives in a blob.

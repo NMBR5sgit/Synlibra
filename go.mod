@@ -1,4 +1,4 @@
-module github.com/synlibra/synlibra
+module github.com/NMBR5sgit/Synlibra
 
 go 1.27.4
 

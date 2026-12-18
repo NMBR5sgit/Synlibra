@@ -6,10 +6,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/api"
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ipc"
-	"github.com/synlibra/synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/api"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ipc"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 // DrainTimeout bounds how long shutdown waits for in-flight requests.

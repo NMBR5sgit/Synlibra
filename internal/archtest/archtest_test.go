@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-const module = "github.com/synlibra/synlibra/"
+const module = "github.com/NMBR5sgit/Synlibra/"
 
 // rank: a package may import only packages of equal or lower rank.
 var rank = map[string]int{

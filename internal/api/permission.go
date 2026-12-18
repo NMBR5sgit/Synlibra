@@ -3,10 +3,10 @@ package api
 import (
 	"context"
 
-	"github.com/synlibra/synlibra/internal/api/protocol"
-	"github.com/synlibra/synlibra/internal/authorization"
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/api/protocol"
+	"github.com/NMBR5sgit/Synlibra/internal/authorization"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
 )
 
 // FeaturePermission is advertised when permission.check is registered.

@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 
-	"github.com/synlibra/synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
 )
 
 // Change mirrors change_log.

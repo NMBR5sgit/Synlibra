@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Go 1.27+ (module `github.com/synlibra/synlibra`). No C toolchain: SQLite is
+- Go 1.27+ (module `github.com/NMBR5sgit/Synlibra`). No C toolchain: SQLite is
   the pure-Go `modernc.org/sqlite` build (SQLite >= 3.45 enforced at open).
 - Windows 10+/Server 2019+, Linux or macOS. Primary development host: Windows.
 

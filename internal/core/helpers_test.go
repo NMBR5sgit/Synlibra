@@ -1,5 +1,5 @@
 package core
 
-import "github.com/synlibra/synlibra/internal/storage"
+import "github.com/NMBR5sgit/Synlibra/internal/storage"
 
 func storageFilter() storage.AuditFilter { return storage.AuditFilter{Limit: 100} }

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/clock"
-	"github.com/synlibra/synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/clock"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 // Outcome is an internal authorization outcome (AUTHZ §11.3).

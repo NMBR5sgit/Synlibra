@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ipc"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ipc"
 )
 
 // Client is a minimal synchronous SCP 1.0 client over one connection. Calls

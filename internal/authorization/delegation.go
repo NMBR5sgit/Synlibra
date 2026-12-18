@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/clock"
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ids"
-	"github.com/synlibra/synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/clock"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 // GrantSpec describes a grant to create by delegation (AUTHZ §9).

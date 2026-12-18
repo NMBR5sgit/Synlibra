@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/synlibra/synlibra/internal/canonjson"
-	"github.com/synlibra/synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/canonjson"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
 )
 
 func sorted(a []string) []string { b := append([]string(nil), a...); sort.Strings(b); return b }

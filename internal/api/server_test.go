@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/api/protocol"
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ids"
-	"github.com/synlibra/synlibra/internal/ipc"
-	"github.com/synlibra/synlibra/internal/platform"
-	"github.com/synlibra/synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/api/protocol"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/ipc"
+	"github.com/NMBR5sgit/Synlibra/internal/platform"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 type fixture struct {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
 )
 
 func openTemp(t *testing.T) (*DB, string) {

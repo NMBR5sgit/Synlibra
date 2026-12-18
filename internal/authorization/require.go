@@ -3,8 +3,8 @@ package authorization
 import (
 	"context"
 
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 // Require authorizes r and returns nil on allow or a client-safe wire error

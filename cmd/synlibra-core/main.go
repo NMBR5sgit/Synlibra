@@ -19,11 +19,11 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/synlibra/synlibra/internal/config"
-	"github.com/synlibra/synlibra/internal/core"
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/logging"
-	"github.com/synlibra/synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/config"
+	"github.com/NMBR5sgit/Synlibra/internal/core"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/logging"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 // Version is set at build time with -ldflags "-X main.Version=...".

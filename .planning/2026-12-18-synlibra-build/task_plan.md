@@ -45,7 +45,7 @@ Phase 5: resource lifecycle
 
 | Decision | Rationale |
 |----------|-----------|
-| Go 1.27, module github.com/synlibra/synlibra | cmd/internal layout in API spec; single static binary; no gcc present |
+| Go 1.27, module github.com/NMBR5sgit/Synlibra | cmd/internal layout in API spec; single static binary; no gcc present |
 | modernc.org/sqlite (pure Go) | no cgo toolchain; SQLite per DB spec |
 | go-winio for named pipes | spec pipe \\.\pipe\synlibra-core-v1; peer identity via token |
 | Authorization spec wins on permission_grants | DB spec allow/deny conflicts with positive-grant model |

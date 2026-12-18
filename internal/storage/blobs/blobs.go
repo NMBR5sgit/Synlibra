@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
 )
 
 // Store is a blob directory.

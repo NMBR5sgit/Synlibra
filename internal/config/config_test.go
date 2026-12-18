@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/synlibra/synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
 )
 
 func write(t *testing.T, s string) string {

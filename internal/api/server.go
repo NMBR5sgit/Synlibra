@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/api/protocol"
-	"github.com/synlibra/synlibra/internal/authorization"
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ids"
-	"github.com/synlibra/synlibra/internal/ipc"
-	"github.com/synlibra/synlibra/internal/storage"
-	"github.com/synlibra/synlibra/internal/storage/blobs"
+	"github.com/NMBR5sgit/Synlibra/internal/api/protocol"
+	"github.com/NMBR5sgit/Synlibra/internal/authorization"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/ipc"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
+	"github.com/NMBR5sgit/Synlibra/internal/storage/blobs"
 )
 
 // Limits are the negotiated maxima advertised in system.hello (§3.3, §13).

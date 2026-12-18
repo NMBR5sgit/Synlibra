@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/api/protocol"
-	"github.com/synlibra/synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/api/protocol"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
 )
 
 func runCLI(t *testing.T, args ...string) (int, map[string]any, string) {

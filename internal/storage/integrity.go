@@ -5,8 +5,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/storage/blobs"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/storage/blobs"
 )
 
 // Health states (DB spec §13: a failure must produce a named state).
