@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"net/http"
 	"sync/atomic"
 	"time"
 
@@ -26,6 +27,10 @@ type ServeOptions struct {
 	Ready func(endpoint string)
 	// Limits overrides api.DefaultLimits (tests).
 	Limits *api.Limits
+	// SyncInterval overrides DefaultSyncInterval; negative disables the loop.
+	SyncInterval time.Duration
+	// SyncHTTP overrides the synchronization transport (tests).
+	SyncHTTP *http.Client
 }
 
 // healthHolder is the live health state shared with the API (updated by
@@ -71,6 +76,9 @@ func (i *Instance) Serve(ctx context.Context, o ServeOptions) error {
 		return errs.Wrap(errs.SystemInternal, "IPC endpoint cannot be created", err)
 	}
 	srv := i.NewServer(o)
+	if o.SyncInterval >= 0 {
+		go i.SyncLoop(ctx, o.CoreVersion, o.SyncInterval, o.SyncHTTP)
+	}
 	i.Log.Info("api listening", "endpoint", l.Endpoint(), "methods", len(srv.Methods()))
 	if o.Ready != nil {
 		o.Ready(l.Endpoint())

@@ -56,6 +56,12 @@ const (
 	PolicyRejected         Code = "CORE.POLICY.REJECTED"
 	PolicyNotEnrolled      Code = "CORE.POLICY.NOT_ENROLLED"
 
+	SyncUnavailable Code = "CORE.SYNC.UNAVAILABLE"
+	SyncRejected    Code = "CORE.SYNC.REJECTED"
+	SyncAuthFailed  Code = "CORE.SYNC.AUTH_FAILED"
+	SyncEnrollment  Code = "CORE.SYNC.ENROLLMENT_INVALID"
+	SyncBackoff     Code = "CORE.SYNC.BACKOFF"
+
 	AckRequired Code = "CORE.ACK.REQUIRED"
 	AckInvalid  Code = "CORE.ACK.INVALID"
 
@@ -140,6 +146,11 @@ func init() {
 	reg(PolicyScopeMismatch, "Policy scope does not apply to this machine or tenant.", false, false)
 	reg(PolicyRejected, "Organizational policy prohibits operation.", false, false)
 	reg(PolicyNotEnrolled, "Machine is not enrolled.", false, false)
+	reg(SyncUnavailable, "Organization service unreachable or failing; retry with backoff.", true, false)
+	reg(SyncRejected, "Organization service rejected the request.", false, false)
+	reg(SyncAuthFailed, "Machine credential rejected by the organization service.", false, false)
+	reg(SyncEnrollment, "Enrollment invitation is invalid, expired or already used.", false, false)
+	reg(SyncBackoff, "Synchronization is waiting out a backoff interval.", true, false)
 
 	reg(AckRequired, "Required acknowledgment pending.", false, false)
 	reg(AckInvalid, "Acknowledgment evidence invalid.", false, false)

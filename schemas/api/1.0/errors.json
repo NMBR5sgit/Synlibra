@@ -57,6 +57,11 @@
     "CORE.RULE.CONTEXT_CAPACITY",
     "CORE.RULE.EVALUATION_INCOMPLETE",
     "CORE.RULE.INVALID_CONDITION",
+    "CORE.SYNC.AUTH_FAILED",
+    "CORE.SYNC.BACKOFF",
+    "CORE.SYNC.ENROLLMENT_INVALID",
+    "CORE.SYNC.REJECTED",
+    "CORE.SYNC.UNAVAILABLE",
     "CORE.SYSTEM.DEGRADED",
     "CORE.SYSTEM.ENDPOINT_IN_USE",
     "CORE.SYSTEM.INTERNAL",
@@ -395,6 +400,36 @@
       "conditional": false,
       "meaning": "Invalid matching condition.",
       "retryable": false
+    },
+    {
+      "code": "CORE.SYNC.AUTH_FAILED",
+      "conditional": false,
+      "meaning": "Machine credential rejected by the organization service.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.SYNC.BACKOFF",
+      "conditional": false,
+      "meaning": "Synchronization is waiting out a backoff interval.",
+      "retryable": true
+    },
+    {
+      "code": "CORE.SYNC.ENROLLMENT_INVALID",
+      "conditional": false,
+      "meaning": "Enrollment invitation is invalid, expired or already used.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.SYNC.REJECTED",
+      "conditional": false,
+      "meaning": "Organization service rejected the request.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.SYNC.UNAVAILABLE",
+      "conditional": false,
+      "meaning": "Organization service unreachable or failing; retry with backoff.",
+      "retryable": true
     },
     {
       "code": "CORE.SYSTEM.DEGRADED",

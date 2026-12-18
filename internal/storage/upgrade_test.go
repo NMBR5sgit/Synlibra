@@ -93,7 +93,7 @@ func TestUpgradeV2ToV3Packages(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if v, _ := d.SchemaVersion(ctx); v != 3 {
+	if v, _ := d.SchemaVersion(ctx); v != LatestVersion() {
 		t.Fatalf("schema version %d", v)
 	}
 	j, err := d.Read().GetImportJob(ctx, jid)

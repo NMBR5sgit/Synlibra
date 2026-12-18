@@ -167,3 +167,8 @@ as each phase begins. Handoff §25-37 acceptance criteria map 1:1 to new rows.
 | PO-2 | Sequence cannot roll back; idempotent retransmission; refused bundle never occupies a slot | SYNC 12.3 | Manager.Verify, Apply | TestRejections, TestExactRetransmissionIsIdempotent | Done |
 | PO-3 | Activation atomic with generation, freshness, machine sequence and audit | SYNC 12.7 | Manager.Apply | TestActivation, TestActivationIsAtomic | Done |
 | PO-4 | Unknown or stale policy never looks unrestricted | SYNC 19.3, R-20 | Source, evaluateRequirements | TestRequirementSource, TestFreshnessSource, TestEnrolledPolicyDrivesEvaluation | Done |
+| EN-1 | Invitation validated; https only; expiry; policy keys anchored; wrong tenant, refusal and other organization leave nothing behind | SYNC 6, R-21 | ParseInvite, Enroll | TestParseInvite, TestEnroll, TestEnrollFailures, TestEnrollAndSyncEndToEnd | Done |
+| SY-1 | TLS 1.3, no redirects, untrusted certificate never receives the credential | SYNC 25, R-21 | NewClient, Client.do | TestTransportSecurity | Done |
+| SY-2 | Policy cycle: activate, confirm, forged bundle reported, no rollback via the service | SYNC 12, R-21 | Syncer.cycle | TestPolicySync | Done |
+| SY-3 | Audit upload: durable ack only, partial ack, idempotent retry, never past what was sent | SYNC 15, R-21 | uploadAudit | TestAuditUpload, TestAuditPartialAckKeepsRemainder, TestLostAcknowledgmentIsRetriedAsSameBatch, TestAuditAcknowledgmentIsNotTrustedBlindly | Done |
+| SY-4 | Backoff with jitter; subscription states | SYNC 22, 23, R-21 | inish, NextBackoff | TestBackoff, TestSubscriptionStates, TestRevokedCredentialAndRetryAfterRejection | Done |
