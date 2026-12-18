@@ -250,6 +250,54 @@ Dashboard spec (§3, §24) and do not change any semantics.
   The two are unrelated. Local owner authority never reaches organization
   scope.
 
+## R-13 Organization enrollment via environment variable
+
+Owner direction: enrollment must be easy at install time or later and work the
+same on every OS. Standing Rules Database uses an environment variable for this
+instead of a registry setting.
+
+- **Delivery.** The admin's enrollment invitation (Dashboard API §8.2-8.3) is
+  delivered as one enrollment code in `SYNLIBRA_ORG_ENROLLMENT`. The code
+  carries the Compliance Engine URL and the single-use, expiring token. The
+  same code also works on the command line: `synlibra-core enroll <code>`.
+  This gives the §8.2 step 4 "approved secure process" one portable form,
+  whether it arrives through MDM, an installer flag or a shell profile.
+- **When it is read.**
+  - At `init`, which covers install time.
+  - At every Core start, which covers enrolling later.
+  - Core attempts enrollment only when the machine is not already enrolled.
+    The token is consumed by the Compliance Engine. After that the variable is
+    inert: a used token cannot enroll anything again.
+- **Enrollment state lives in Core, not in the variable.** After §8.2 succeeds:
+  - The organization ID, machine credential reference and policy state are
+    stored in Core's database.
+  - The machine private key is stored in the OS key facility (§8.5).
+  - The variable is never needed again.
+- **Changing or removing the variable never unenrolls.** Leaving an
+  organization is an explicit action, allowed only if the organization's
+  policy permits it.
+- **Tampering is reported, not hidden.**
+  - Core keeps a hash of the code it enrolled with. At each start Core compares
+    the current variable with that hash. If the variable is removed, changed or
+    points at a different tenant, Core records a local audit event and sends
+    `enrollment_config_changed` in its next `machine.health.report` (Dashboard
+    API §16). The Compliance Engine records the event as an incident and
+    escalates it to org admins.
+  - If someone removes Core or its data entirely, the machine stops reporting.
+    The Compliance Engine shows it as offline or unknown, never as healthy
+    (§16), and escalates after the org-configured threshold.
+- **Secret handling.** The code is treated as a credential (§8.3):
+  - It is never logged.
+  - It is never shown in `system.capabilities` or the health output.
+  - It is redacted in diagnostics.
+  - Because the token is single-use and expires, a code left behind in a
+    profile has no value after enrollment.
+- **Standalone.** If the variable is unset and the machine was never enrolled,
+  there is no enrollment and every compliance feature stays off (R-12).
+- **Implementation.** Phase 10, with the open enrollment and policy-sync
+  protocol. The Compliance Engine handling of the incident is in its separate
+  repository.
+
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a

@@ -38,7 +38,7 @@ never need most of them.
 | Dependencies between resources | Off | |
 | Multiple agents with separate capability levels | Off | When off, every connected agent gets the default level |
 | Audit log viewer | Off | Audit is always recorded. This switch only shows the viewer |
-| Organization enrollment | Off | Connects to a Synlibra Compliance Engine. Turning it on is the only way compliance features appear |
+| Organization enrollment | Off | Connects to a Synlibra Compliance Engine. It is the only way compliance features appear. Enroll at install or later by setting `SYNLIBRA_ORG_ENROLLMENT` to the admin's enrollment code, or with `synlibra-core enroll <code>` (R-13). Removing the variable later does not unenroll; the change is reported to the org |
 
 ## Compliance Engine task areas
 

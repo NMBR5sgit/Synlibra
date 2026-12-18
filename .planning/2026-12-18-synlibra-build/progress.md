@@ -23,3 +23,4 @@
 - docs/SETTINGS_LAYOUT.md: standalone settings = capability toggles; permissions hidden; defaults pending owner confirmation.
 - SETTINGS_LAYOUT: org role bundles for Compliance Engine incl. Legal (legal holds, Dashboard 19).
 - SETTINGS_LAYOUT: Compliance Engine task areas (Dashboard 29) with Machines split out as its own task (owner direction).
+- R-13: enrollment via SYNLIBRA_ORG_ENROLLMENT env var (or CLI), read at init and each start; state persisted in Core; var change/removal never unenrolls, reported as enrollment_config_changed -> Compliance Engine incident + escalation. Phase 10.
