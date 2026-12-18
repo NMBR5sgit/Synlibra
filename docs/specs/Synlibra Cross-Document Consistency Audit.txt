@@ -1,0 +1,277 @@
+I'll treat this as a genuine architecture audit, not just a proofreading pass. The goal is to produce one coherent implementation baseline across Synlibra Core, Agent Integration, Dashboard, the Shared Resource Package Standard, and both API protocols.
+
+I will resolve ordinary technical inconsistencies directly, preserve decisions you've already made, and call out only issues that genuinely require a product or legal decision.
+
+One important rule is already clear: there must be one authoritative owner for each kind of state. Core owns local resource enforcement; Dashboard owns organizational administration and policy issuance; agent integrations translate host events; package standards define interchange. None should quietly take over another component's responsibilities.
+Synlibra Cross-Document Consistency Audit
+Audit completed
+Technical schemas still required
+
+Scope: Core, Agent Integration, Dashboard, Shared Resource Package Standard, Core API, Dashboard Synchronization API.
+
+My conclusion: the architecture is coherent, but the documents are not yet safe to hand directly to a coding agent as a complete implementation specification. Several important details need to be made consistent first.
+
+I've resolved the architectural conflicts below. These decisions should be treated as the common baseline for the next revisions.
+1. Critical inconsistencies resolved
+1. Local-first operation versus organizational control
+Resolved
+Synlibra must operate independently without Dashboard.
+- Standalone mode has no Dashboard dependency.
+- Organizational mode is explicitly enabled through enrollment.
+- Dashboard controls organizational policy, not the entire local application.
+- Loss of Dashboard connectivity does not automatically disable Synlibra.
+- Organizational restrictions remain enforced according to the last verified policy and its freshness requirements.
+Dashboard must never become a hidden requirement for ordinary local resource management.
+
+2. Authority and ownership
+Resolved
+The authoritative responsibilities are:
+Component	Authority
+Synlibra Core	Local resources, retrieval, rules, permissions, enforcement
+Agent Integration	Host-specific translation and lifecycle interception
+Dashboard	Organizational identity, policies, administration, central records
+Package Standard	Portable resource representation
+Core API	Local client communication contract
+Dashboard Sync API	Organizational synchronization contract
+
+No component may independently recreate another component's authoritative logic.
+
+3. Policy sequence and scoped policy delivery
+Resolved
+The original synchronization specification used a tenant-wide sequence but also required machines to reject sequence gaps. That could prevent a machine from receiving a valid update if intervening changes applied only to another team.
+
+The corrected design:
+- Dashboard maintains a monotonically increasing tenant-wide policy sequence.
+- Every machine receives a complete signed effective-policy snapshot for its own scope.
+- A machine may advance from an older sequence directly to a newer sequence when the new bundle is explicitly marked as a complete snapshot.
+- Delta updates are not part of the initial implementation.
+- A snapshot cannot reduce the previously accepted sequence.
+- Core independently validates its scope and activates the snapshot atomically.
+This removes unnecessary synchronization complexity and makes recovery easier.
+
+4. Package integrity and signatures
+Resolved
+The package specification did not sufficiently protect the resource descriptor files themselves.
+
+Corrected requirements:
+- Every payload file, including every resource.json, must be hashed.
+- The manifest declares every file and its digest.
+- The manifest digest excludes its own digest field.
+- The signature covers the canonicalized manifest including its digest.
+- Signature files are excluded from the payload file-hash list.
+- Undeclared files are rejected.
+- A valid signature does not automatically establish trust.
+This prevents descriptor substitution while retaining a non-circular signing process.
+
+5. Dashboard signing-key bootstrap
+Resolved
+The synchronization specification did not fully establish how a newly enrolled machine learns which organizational signing key to trust.
+
+Corrected enrollment:
+1. Core generates its machine key pair.
+2. The authorized enrollment invitation establishes the expected tenant and enrollment authority.
+3. The enrollment process delivers the organization's signing trust anchor through an authenticated bootstrap exchange.
+4. Core verifies the enrollment response against that trust establishment.
+5. Core verifies the initial policy bundle.
+6. Only then can organizational policy become active.
+A signing key supplied only inside an otherwise untrusted policy bundle cannot establish its own authority.
+
+6. Agent enforcement guarantees
+Resolved
+The integration specification correctly distinguishes advisory retrieval from actual enforcement, but the API specification needs to enforce that distinction consistently.
+
+Three capability levels remain:
+- Level 1: Advisory retrieval.
+- Level 2: Lifecycle enforcement.
+- Level 3: Execution enforcement.
+A successful Core evaluation does not prove that an agent received or obeyed the result.
+
+Only a verified host integration may report that it successfully intercepted a request or blocked continuation. Where the host cannot guarantee interception, Synlibra must report advisory behavior rather than claim enforcement.
+
+7. Acknowledgment identity
+Resolved
+Core cannot treat a client-supplied employee ID or timestamp as proof that an individual acknowledged a disclosure.
+
+The authenticated user identity must be established through a trusted local identity mechanism, and the host integration must establish that the user actually performed the acknowledgment action.
+
+If the host cannot establish that reliably, it cannot claim a verified acknowledgment.
+
+This also preserves the distinction between employee acknowledgment and administrator approval.
+
+8. Subscription lapse and synchronization
+Resolved
+The Dashboard synchronization document must distinguish normal operation from grace-period operation.
+
+During grace:
+- Main Administrators can access Dashboard for renewal and export.
+- Ordinary machine synchronization and new policy delivery are suspended.
+- Core continues applying its last verified policy.
+- Local audit records remain queued.
+- No local resource deletion occurs merely because the subscription lapsed.
+Renewal restores synchronization without automatic machine re-enrollment, provided identity and policy state remain valid.
+
+2. Additional technical decisions
+These are not product changes. They are implementation details that should be standardized to prevent each coding agent from making a different assumption.
+Area	Canonical decision
+Identifiers	UUIDv7 for newly generated persistent IDs
+Timestamps	UTC RFC 3339
+JSON	UTF-8, strict schemas, RFC 8785 canonicalization where signing applies
+Hashing	SHA-256
+Initial signatures	Ed25519
+Package format	ZIP-compatible .synpkg
+Resource history	Immutable revisions; rollback creates a new revision
+Concurrency	Optimistic concurrency with expected revision IDs
+Local database	SQLite, WAL, foreign keys, transactional migrations
+Local IPC	Windows named pipes; Unix domain sockets on Linux/macOS
+Remote synchronization	Outbound HTTPS
+API errors	Stable namespaced machine-readable codes
+Policy updates	Complete signed snapshots in initial release
+Cache invalidation	Monotonic change sequence plus policy generation
+Audit	Append-only authoritative event history
+Imports	Validate first, authorize second, activate atomically
+Dependencies	Deterministic resolution, no arbitrary downloads
+Agent adapters	Shared Core client library; thin host-specific adapters
+
+Important refinements
+Resource content transfer: Ordinary Core API messages remain bounded. Small content may be inline; larger content uses authenticated chunked transfers with transfer IDs and final hash verification. The existing API draft needs to specify exact limits and framing.
+
+Client registration: Agent integrations cannot register themselves and grant themselves capabilities. Installation or an authorized setup process registers them; Core determines the resulting permissions.
+
+Audit provenance: Events reported by adapters must be distinguished from events generated and verified directly by Core. An adapter's report that it injected a rule is not automatically proof that the host received it.
+
+Copy imports: Copying a package creates new resource identities. Dependencies referring to other copied resources must be remapped consistently. External dependencies retain their original references.
+
+Signing-key rotation: A new signing key must be authorized by an existing trusted key or a separately established recovery authority. Key compromise requires an independently verifiable recovery procedure.
+
+Policy snapshots: Organizational policy snapshots must include all applicable mandatory policy state, not just the changes since the previous bundle. This makes skipped updates and machine recovery safe.
+3. Contradictions and omissions that remain in the written specifications
+The following are concrete corrections that should be applied to the documents before implementation.
+Document	Problem	Required correction
+Core	Exact database schema absent	Add DDL, indexes, constraints, migrations
+Core	Permission precedence insufficiently formal	Define evaluation algorithm and default-deny behavior
+Core	Rule matching described but not formally specified	Define grammar, AST, and evaluation semantics
+Core	Backup and restore lack complete recovery procedures	Define consistency, integrity, rollback, and recovery states
+Agent Integration	Common adapter interface is incomplete	Define lifecycle events and typed request/response contracts
+Agent Integration	Host capability claims lack a formal verification record	Require per-adapter conformance manifests
+Dashboard	Tenant database schema absent	Define relational schema and isolation constraints
+Dashboard	Main Admin and recovery authorization need exact schemas	Formalize permissions, offline recovery, and recovery events
+Dashboard	Legal-hold preservation is not fully connected to storage failure behavior	Define preservation manifests, retries, and failure states
+Package Standard	Descriptor file hashing needs correction	Apply the complete-file hashing rule above
+Package Standard	Signature trust establishment needs correction	Define trust anchors and key status validation
+Core API	Large-content transfer needs exact contracts	Define bounded inline and chunked transfer schemas
+Core API	Client registration and authorization bootstrap need exact flows	Define registration authority and credential issuance
+Core API	Rule evaluation needs formal decision semantics	Define decision precedence and mandatory completeness
+Dashboard Sync	Initial signing trust bootstrap incomplete	Define authenticated enrollment trust establishment
+Dashboard Sync	Policy sequence gaps ambiguous	Adopt complete effective-state snapshots
+Dashboard Sync	Grace-period machine behavior insufficiently explicit	Enforce the restricted synchronization behavior above
+Dashboard Sync	Credential renewal and compromised-key recovery need formal protocols	Define rotation, revocation, and recovery state machines
+
+These are specification gaps, not reasons to redesign the architecture.
+4. Common authority and enforcement model
+This is the canonical model all documents must use.
+Dashboard
+
+Organizational authority · Policy issuance · Administration
+
+Authenticated synchronization · Signed policy snapshots · Audit exchange
+
+Synlibra Core
+
+Local authority · Verification · Permissions · Retrieval · Enforcement
+
+Authenticated local API
+
+Agent Integrations
+
+Host-specific interception · Translation · Delivery · Diagnostics
+
+
+AI Agent Applications
+
+Claude Code · Hermes · OpenCode · Other supported hosts
+
+
+The package standard is a separate interchange layer used by Core and authorized tools. It is not another authority.
+Rule authority order
+The following precedence must be consistent everywhere:
+1. Core security and integrity protections.
+2. Verified mandatory organizational policies.
+3. Authorized local user rules.
+4. Ordinary imported and third-party resources.
+5. Untrusted content.
+A lower-authority source cannot override a higher-authority restriction.
+
+Equal-authority contradictions must be surfaced as conflicts rather than resolved through arbitrary ordering.
+5. Offline and failure behavior
+One of the most important things to get right is that Synlibra must distinguish ordinary failure from loss of trustworthy enforcement.
+Condition	Required behavior
+Dashboard unreachable	Continue using last verified policy within freshness limits
+Optional resource unavailable	Continue only when policy permits
+Mandatory resource missing	Block managed operation when host can enforce
+Core integrity failure	Enter defined degraded/recovery state
+Agent hook failure	Never report successful enforcement
+Machine revoked while offline	Enforce last verified policy until authoritative revocation is received, subject to freshness rules
+Policy signature invalid	Reject new policy; preserve prior valid state if still valid
+Audit upload failure	Retain queued events
+Audit queue full	Report degraded state; never silently discard records
+Package integrity failure	Reject package
+Dashboard subscription grace	Continue local last-verified policy; suspend ordinary synchronization
+
+There is one unavoidable limitation: an offline machine cannot know that an administrator has revoked it until it receives that information or its locally enforceable freshness condition is reached. The specifications must not imply otherwise.
+6. Implementation readiness assessment
+Assessment of the documents as currently drafted, not of implemented software.
+Area	Current state
+Product boundaries	Defined
+Core architecture	Defined
+Agent architecture	Defined
+Dashboard architecture	Defined
+Resource package format	Baseline defined
+Core API	Needs exact schemas
+Dashboard synchronization	Needs exact schemas
+Database implementation	Not yet specified
+Cryptographic lifecycle	Needs formal profile
+Agent conformance	Needs host-specific contracts
+Recovery and migrations	Needs exact procedures
+End-to-end acceptance tests	Needs consolidated suite
+
+My assessment: the architecture is ready to be frozen as a design baseline after these corrections, but implementation should not begin from the current drafts alone. The wire-level and persistence contracts need to be made exact first.
+7. Recommended replacement document set
+I recommend retaining the six-document structure, with a common versioning and terminology standard.
+1. Synlibra Core
+Architecture established
+
+Local application, resource engine, security, storage, enforcement, lifecycle, and recovery.
+2. Synlibra Agent Integration
+Needs formal interface
+
+Shared adapter contract, lifecycle interception, host capability declarations, and conformance.
+3. Synlibra Dashboard
+Architecture established
+
+Organizational administration, permissions, compliance, legal holds, subscriptions, and central storage.
+4. Shared Resource Package Standard
+Integrity correction required
+
+Package structure, schemas, signing, validation, import, and export.
+5. Synlibra Core API
+Wire contracts required
+
+Local IPC, request/response schemas, authorization, errors, and content transfer.
+6. Dashboard API and Synchronization
+Wire contracts required
+
+Enrollment, authentication, policy delivery, audit synchronization, revocation, and subscription behavior.
+8. What I recommend doing next
+I would not spend more time expanding the high-level architecture. It is now sufficiently established.
+
+The next work should be concrete implementation contracts, in this order:
+1. Core database specification: SQLite DDL, indexes, relationships, migrations, transactions, and recovery.
+2. Formal resource and package JSON schemas: eliminate ambiguity in what a valid resource actually is.
+3. Core API schemas: exact JSON Schema definitions, request/response contracts, error codes, and transfer protocol.
+4. Dashboard database and API schemas: tenant isolation, policy state, enrollment, synchronization, and administrative authorization.
+5. Agent adapter contract: common interface plus verified capability declarations.
+6. Security profile: key hierarchy, bootstrap, rotation, revocation, and recovery.
+7. Consolidated acceptance suite: cross-component tests proving that the contracts work together.
+I would keep the core implementation sequence ahead of the adapter and Dashboard implementation, as previously agreed. This avoids making agent integrations or Dashboard depend on unstable Core interfaces.
+
+No material product decision needs to be sent back to you before this next technical stage. The remaining work is primarily specification engineering, and I can make those decisions consistently.
