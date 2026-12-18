@@ -20,3 +20,4 @@
 - Bugs found by tests: spoofed-identity denials violated audit FK (claimed IDs now in details; auditor isolates bad records); Phase 1 blob race on Windows (sharing violation misreported as BLOB.CORRUPT) fixed with per-digest commit lock + correct error classification (3/400 -> 0/1000).
 - Regression: 117 passed / 0 failed; linux/darwin vet clean.
 - R-12 product boundary recorded (MIT Synlibra vs paid Compliance Engine, kept out of this repo; standalone = compliance off; SRD replaced, reference only). Added MIT LICENSE (was missing).
+- docs/SETTINGS_LAYOUT.md: standalone settings = capability toggles; permissions hidden; defaults pending owner confirmation.
