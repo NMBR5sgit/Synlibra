@@ -124,11 +124,12 @@ organization-wide.
 | Curator | Manage rules and policies: create, revise, activate, archive, quarantine | Resource/policy |
 | Contributor | Propose and revise rules | Resource/policy (limited) |
 | Viewer | Read rules and policy | Resource/policy (read) |
-| Machine Manager (IT) | Enroll, assign, transfer and revoke machines; view health | User/machine administration |
+| **Device Manager** | Enroll, assign, transfer and revoke machines; view health. Manages machines without full Main Admin authority. Can be granted for one department | Machine administration |
 | People Manager (HR) | Onboarding and departures, department transfers, acknowledgment campaigns | User administration, acknowledgments |
 | Incident Manager | Triage incidents (including enrollment tampering, R-13) and track corrective actions | Incident management |
 | Auditor | Read-only access to audit, acknowledgments and compliance reports | Audit/reporting |
-| **Legal** | Legal holds and preservation (Dashboard §19). Create holds, expand their scope, and make chain-of-custody exports that leave held records unchanged. Receives legal-hold notifications. Releasing or narrowing a hold is a separate release-level permission. It is in the bundle by default and can be removed to require a second person | Legal holds, retention, exports |
+| **Legal** | Legal holds and preservation (Dashboard §19). Create holds, expand their scope, and make chain-of-custody exports that leave held records unchanged. Receives legal-hold notifications. Does **not** include release: not every legal admin has release authority | Legal holds, retention, exports |
+| **Legal Hold Release** | Add-on to Legal. Release a hold or narrow its scope (Dashboard §19: release-level authority, audited, Main Admins and legal-hold admins notified). Granted per person, separately from Legal, so an organization chooses who can release | Legal holds (release) |
 | Security & Keys | Encryption and key configuration, and administrative recovery | Encryption/key configuration, recovery |
 | Billing | Seat tier, invoices, license (self-hosted: license only) | Licensing and billing |
 
