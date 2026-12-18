@@ -154,6 +154,58 @@ win over permissive ones.
 - A derived `resource_index` + `resource_index_terms` table pair (rebuildable,
   same-transaction maintenance) serves Tier 1 loading and Tier 2 term lookup.
 
+## R-11 Authorization gaps filled in Phase 4
+
+AUTHZ leaves these points open; each choice takes the fail-closed option.
+
+- **Owner baseline authority.** AUTHZ requires default deny but gives no
+  bootstrap grant. At open, Core gives the owner a `system`-sourced `global`
+  grant for every registered permission it has never held. A grant the owner
+  held and that was revoked is not re-created. Global grants never reach
+  organization scope (§6.3), so this cannot override organizational authority.
+- **Extension reason codes.** These are added to the §16 table, used in
+  `error.details.reason_code` and `audit_events.reason_code`:
+  - `AUTHN.AGENT_REVOKED`: wire code `CORE.API.AGENT_REVOKED`.
+  - `AUTHZ.PERMISSION_UNKNOWN`
+  - `AUTHZ.RESOURCE_NOT_FOUND`: always sent on the wire as
+    `CORE.RESOURCE.NOT_FOUND`.
+  - `AUTHZ.RESOURCE_UNAVAILABLE`: wire code `CORE.RESOURCE.INVALID_STATE` or
+    `CORE.RESOURCE.QUARANTINED`.
+  - `AUTHZ.SYSTEM_PRINCIPAL`: Core-internal operations.
+- **Outcome → wire mapping.**
+  - identity_invalid → `CORE.API.AUTHENTICATION_FAILED`, or
+    `CORE.API.AGENT_*` for agents.
+  - Scope mismatch → `CORE.PERMISSION.SCOPE_DENIED`.
+  - conflict → `CORE.RULE.CONFLICT`.
+  - evaluation_error → `CORE.PERMISSION.DENIED`, retryable when state was
+    unavailable.
+  - Everything else → `CORE.PERMISSION.DENIED`.
+  - A caller who cannot read a targeted resource always gets
+    `CORE.RESOURCE.NOT_FOUND`.
+- **Generation counter.** SQLite triggers (migration 0002) advance
+  `authorization.generation` on every insert or update of grants, principals,
+  memberships, agents, machines, resources and policy state, in the same
+  transaction. No code path can skip an invalidation. Without the counter the
+  engine does not cache.
+- **Cacheable decisions.** Sensitive and protected permissions and
+  operation-specific checks are never cached. Every cached allow is bounded by
+  the earliest expiry along its grant chain.
+- **Lifecycle check order.** The lifecycle-state check (§11.2 step 12) runs
+  after grant lookup, so callers without a grant learn nothing about a
+  resource's state.
+- **Delegation limits.** Local delegation cannot create global, team or
+  organization scope grants (§9.5). Protected permissions (`backup.restore`,
+  `policy.sync`) can be delegated only by the system principal.
+- **Agent identity binding.** Until agent registration exists (Phase 9),
+  every request that names an `agent_instance_id` not bound to the session by
+  Core is refused with `CORE.API.AGENT_NOT_REGISTERED`.
+- **Denial audit.** Denials are queued and written by one background writer.
+  They can arise while the single writer connection is held, so a synchronous
+  write would deadlock. Drops are counted and logged, never silent. Allowed
+  protected changes (grant, revoke) are audited inside their own transaction,
+  so an audit failure aborts them. For identity-invalid denials, claimed IDs go
+  in details (`claimed_*`) and never in the actor columns.
+
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/permission.check.json",
+  "title": "permission.check",
+  "description": "Core API spec 10.1. Informational only: protected methods perform their own checks and a returned decision is never an authorization token. principal_id defaults to the authenticated caller; any other principal requires principal.view on that principal. Exactly one of resource_id or scope is required; resource_id only for resource-targeted permissions. Unknown permission names are rejected (AUTHZ 5.2). A denial on a resource the caller cannot read reports AUTHZ.PERMISSION_DENIED so existence is not disclosed. The permission enum is kept equal to the authorization registry by a test.",
+  "$defs": {
+    "permission": {
+      "enum": ["acknowledgment.record", "acknowledgment.view", "agent.manage", "agent.register", "audit.read", "backup.create", "backup.restore", "collection.manage", "dependency.manage", "maintenance.run", "policy.sync", "policy.view", "principal.manage", "principal.view", "resource.activate", "resource.archive", "resource.change_trust", "resource.create", "resource.deactivate", "resource.delete", "resource.export", "resource.import", "resource.list", "resource.manage_permissions", "resource.quarantine", "resource.read", "resource.release_quarantine", "resource.restore", "resource.revise"]
+    },
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope_type"],
+      "properties": {
+        "scope_type": { "enum": ["user", "agent", "machine", "team", "organization", "global"] },
+        "scope_id": { "type": "string", "maxLength": 128, "description": "Required for every scope_type except global; empty for global." }
+      }
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["permission"],
+      "properties": {
+        "principal_id": { "oneOf": [{ "$ref": "#/$defs/uuid" }, { "type": "null" }] },
+        "resource_id": { "oneOf": [{ "$ref": "#/$defs/uuid" }, { "type": "null" }] },
+        "permission": { "$ref": "#/$defs/permission" },
+        "scope": { "oneOf": [{ "$ref": "#/$defs/scope" }, { "type": "null" }] }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed", "decision_source", "reason_code", "authorization_generation"],
+      "properties": {
+        "allowed": { "type": "boolean" },
+        "decision_source": { "enum": ["system_baseline", "local_permission", "organization_policy", "explicit_deny", null] },
+        "reason_code": { "type": ["string", "null"], "description": "AUTHN.* / AUTHZ.* reason (AUTHZ 16, R-09); null when allowed." },
+        "authorization_generation": { "type": "integer" }
+      }
+    }
+  }
+}

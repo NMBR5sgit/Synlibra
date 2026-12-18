@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/synlibra/synlibra/internal/authorization"
 	"github.com/synlibra/synlibra/internal/canonjson"
 	"github.com/synlibra/synlibra/internal/errs"
 )
@@ -94,6 +95,7 @@ func TestMethodSchemasMatchImplementation(t *testing.T) {
 		{"api/1.0/methods/system.hello.json", HelloResult{}, helloParams{}, true},
 		{"api/1.0/methods/system.health.json", HealthResult{}, emptyParams{}, true},
 		{"api/1.0/methods/system.capabilities.json", CapabilitiesResult{}, emptyParams{}, true},
+		{"api/1.0/methods/permission.check.json", PermissionCheckResult{}, permissionCheckParams{}, true},
 	}
 	for _, c := range cases {
 		defs := loadSchema(t, c.file)["$defs"].(map[string]any)
@@ -113,6 +115,11 @@ func TestMethodSchemasMatchImplementation(t *testing.T) {
 		if got, want := keys(props), jsonFields(reflect.TypeOf(c.params)); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s params %v != struct %v", c.file, got, want)
 		}
+	}
+	// The permission enum is exactly the authorization registry.
+	perm := loadSchema(t, "api/1.0/methods/permission.check.json")["$defs"].(map[string]any)["permission"].(map[string]any)
+	if got := strs(perm["enum"]); !reflect.DeepEqual(got, authorization.Names()) {
+		t.Errorf("permission enum %v != registry %v", got, authorization.Names())
 	}
 	// Every registered method has a schema file.
 	srv := NewServer(Deps{})

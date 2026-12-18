@@ -61,7 +61,7 @@ Requirement → spec source → implementation → verifying tests. Status value
 | API-15 | Graceful shutdown: in-flight requests finish, idle connections close, endpoint removed | API §18, Handoff §26 | `Server.shutdown` | `TestShutdownDrainsInFlight` | Done |
 | API-16 | Request logging: request/session/agent IDs, method, result code, duration; no params | API §22 | `handleFrame` | covered by logging redaction tests | Done |
 | API-17 | Schemas under `schemas/api/1.0` kept in sync with code | API §6, CONTRACTS | `schemas/api/1.0/*` | `TestMethodSchemasMatchImplementation`, `TestErrorsSchemaMatchesRegistry` (golden) | Done |
-| API-18 | Agent registration, capability levels, idempotency | API §5.2-5.4, §17 | Phase 4/8/9 | — | Planned |
+| API-18 | Agent registration, capability levels, idempotency | API §5.2-5.4, §17 | Phase 8/9 (identity checks and envelope agent-claim refusal done in Phase 4: AZ-6) | — | Planned |
 
 ## Authorization (AUTHZ)
 
@@ -69,9 +69,20 @@ Requirement → spec source → implementation → verifying tests. Status value
 |---|---|---|---|---|---|
 | AZ-1 | Positive grants only; immutable except revocation; no deletion | AUTHZ §5.1, R-02 | `permission_grants` + triggers | `TestGrantsImmutableRevocableCascade` | Done |
 | AZ-2 | Revoking an authority grant revokes derived grants | AUTHZ §15 | `RevokeDependentGrants` | `TestGrantsImmutableRevocableCascade` | Done |
-| AZ-3 | Decision procedure, permission registry, generations | AUTHZ §5.2, §11 | Phase 4 | Phase 4 | Planned |
+| AZ-3 | Decision procedure (§11.2 order), permission registry (no wildcards, unknown rejected), fail-safe evaluation errors | AUTHZ §5.2-5.3, §11 | `authorization.Engine.Authorize`, `permissions.go` | `TestDefaultDenyAndOwnerBaseline`, `TestUnknownPermissionAndNoWildcards`, `TestRegistry`, `TestFailSafe` | Done |
 | AZ-4 | System principal cannot be removed | AUTHZ §3 | trigger | `TestMembershipCycleAndSystemPrincipal` | Done |
-| AZ-5 | Non-readable resources return NOT_FOUND | R-08 | Phase 4/5 | Phase 4/5 | Planned |
+| AZ-5 | Non-readable resources return NOT_FOUND; state never disclosed without a grant | R-08, AUTHZ §15.3 | `Engine.wireError`, lifecycle check after grants | `TestRequireWireErrors`, `TestLifecycleState`, `TestPermissionCheck` | Done |
+| AZ-6 | Authentication: identity only from transport/session binding; spoofed, disabled, foreign-machine, unregistered/revoked agent rejected | AUTHZ §4, §17.1, API §5.4 | `Engine.evaluate` steps 1-3, `Session.Subject`, dispatch agent check | `TestAuthentication`, `TestAgentInstanceClaimRefused` | Done |
+| AZ-7 | Scope evaluation from authenticated context (resource/user/agent/machine/team/organization/global) | AUTHZ §6 | `scopeApplies`, `contextMatches`, `resourceScope` | `TestScopes`, `TestOrganizationalAuthority` | Done |
+| AZ-8 | Authority order: org-owned resources need org/system grants; mandatory restrictions and equal-authority conflicts | AUTHZ §7 | `findGrant`, `Restrictions` hook (policy engine in Phase 10) | `TestOrganizationalAuthority`, `TestMandatoryRestrictions` | Done (hook; policy content Phase 10) |
+| AZ-9 | Agent capability independently constrains operations | AUTHZ §8 | step 9, `RequiredCapability` | `TestCapability` | Done |
+| AZ-10 | Delegation bounded by grantor authority, scope, duration; no self/protected/global/org delegation; chain validity | AUTHZ §9 | `Engine.Grant`, `chainValid` | `TestDelegation`, `TestDelegationChainValidation` | Done |
+| AZ-11 | Revocation/expiry take effect for the next operation; authorization generation advanced by DB triggers | AUTHZ §12, §13.3 | migration 0002, `Engine.Revoke`, `expired` | `TestExpiredAndRevokedGrants`, `TestConcurrentRevocation` | Done |
+| AZ-12 | Decision cache keyed by generations, bounded by grant-chain expiry; sensitive/protected never cached; no counter = no cache | AUTHZ §13 | `cache.go` | `TestCacheInvalidation`, `TestSensitiveNeverCachedAndCreationInvalidates`, `TestFailSafe` | Done |
+| AZ-13 | Audit: grant/revoke audited in-transaction (failure aborts); denials audited asynchronously; no secrets; spoofed IDs recorded as claims | AUTHZ §14 | `AuditEvent`, `core.denialAuditor` | `TestAuditRecords`, `TestAuditFailurePreventsGrant`, `TestOwnerAuthorityAndDenialAudit` | Done |
+| AZ-14 | Every API method declares Public or SelfAuthorized; no engine = protected methods denied | AUTHZ §21, acceptance 1/15 | `Server.Register`, `dispatch` | `TestRegisterRequiresAuthorizationMode`, `TestProtectedMethodWithoutEngineDenied` | Done |
+| AZ-15 | `permission.check` (informational; other principals need `principal.view`) | API §10.1 | `api/permission.go`, schema | `TestPermissionCheck`, `TestMethodSchemasMatchImplementation` | Done |
+| AZ-16 | Owner baseline authority (system-sourced global grants, never re-created after revocation) | R-11 | `EnsureOwnerAuthority` | `TestDefaultDenyAndOwnerBaseline`, `TestOwnerAuthorityAndDenialAudit` | Done |
 
 ## Core process and security
 

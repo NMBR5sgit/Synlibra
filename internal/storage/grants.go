@@ -152,6 +152,16 @@ func (q Q) ListGrants(ctx context.Context, f GrantFilter) ([]*Grant, error) {
 	return out, rows.Err()
 }
 
+// Generations returns the authorization generation (advanced by triggers on
+// every authorization-relevant change, migration 0002) and the policy
+// generation, in one statement so both come from the same snapshot.
+func (q Q) Generations(ctx context.Context) (authz, policy int64, err error) {
+	err = q.q.QueryRowContext(ctx, `SELECT
+		COALESCE((SELECT CAST(value_json AS INTEGER) FROM core_settings WHERE key = 'authorization.generation'), 0),
+		COALESCE((SELECT policy_generation FROM policy_state WHERE singleton_id = 1), 0)`).Scan(&authz, &policy)
+	return authz, policy, classify(err, "authorization generations cannot be read")
+}
+
 // PolicyState mirrors the policy_state singleton.
 type PolicyState struct {
 	OrganizationID    *string

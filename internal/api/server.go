@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/synlibra/synlibra/internal/api/protocol"
+	"github.com/synlibra/synlibra/internal/authorization"
 	"github.com/synlibra/synlibra/internal/errs"
 	"github.com/synlibra/synlibra/internal/ids"
 	"github.com/synlibra/synlibra/internal/ipc"
@@ -49,6 +50,8 @@ type Deps struct {
 	MachineID   string
 	// Health returns the current integrity report (never nil).
 	Health func() *storage.IntegrityReport
+	// Authz is the single authoritative authorization engine (AUTHZ 21).
+	Authz  *authorization.Engine
 	Log    *slog.Logger
 	Limits Limits
 	// Advertised in system.capabilities; later phases fill these as the
@@ -69,7 +72,22 @@ type Session struct {
 	ClientName     string
 	ClientVersion  string
 	ClientFeatures []string
-	closeAfter     bool
+	// AgentInstanceID/AgentPrincipalID are set only when this session has
+	// been bound to a registered agent instance by Core (agent registration,
+	// Phase 9). A request naming any other agent instance is refused.
+	AgentInstanceID  string
+	AgentPrincipalID string
+	closeAfter       bool
+}
+
+// Subject returns the authorization subject for this session. It is derived
+// only from the transport identity and Core's session binding, never from
+// request content (AUTHZ 4).
+func (s *Session) Subject(machineID string) authorization.Subject {
+	if s.AgentInstanceID != "" {
+		return authorization.Subject{PrincipalID: s.AgentPrincipalID, AgentInstanceID: s.AgentInstanceID, MachineID: machineID}
+	}
+	return authorization.Subject{PrincipalID: s.PrincipalID, MachineID: machineID}
 }
 
 // HandlerFunc implements a method. The returned value is the `data` object.
@@ -85,7 +103,14 @@ type Method struct {
 	PreHello bool
 	// AllowedInRecovery methods still run in recovery_required state.
 	AllowedInRecovery bool
-	Fn                HandlerFunc
+	// Public methods need only an authenticated session (system.*).
+	// Every other method must be SelfAuthorized: its handler calls the
+	// authorization engine with the operation's real targets (inside the
+	// mutation's transaction for writes). Register panics if neither is set,
+	// so no method can be added without an authorization decision.
+	Public         bool
+	SelfAuthorized bool
+	Fn             HandlerFunc
 }
 
 // Server serves SCP 1.0 over an ipc.Listener.
@@ -112,6 +137,7 @@ func NewServer(d Deps) *Server {
 	s := &Server{deps: d, methods: map[string]*Method{}, log: d.Log, conns: map[*ipc.Conn]struct{}{},
 		active: make(chan struct{}, d.Limits.MaxConnections)}
 	s.registerSystem()
+	s.registerPermission()
 	return s
 }
 
@@ -119,6 +145,9 @@ func NewServer(d Deps) *Server {
 func (s *Server) Register(m *Method) {
 	if _, dup := s.methods[m.Name]; dup {
 		panic("duplicate method " + m.Name)
+	}
+	if m.Public == m.SelfAuthorized {
+		panic("method " + m.Name + " must be exactly one of Public or SelfAuthorized")
 	}
 	if m.Timeout == 0 {
 		m.Timeout = 5 * time.Second
@@ -368,6 +397,16 @@ func (s *Server) dispatch(ctx context.Context, sess *Session, req *protocol.Requ
 	}
 	if s.isClosed() {
 		return protocol.Failure(&rid, errs.New(errs.SystemShuttingDown, "Core is shutting down."))
+	}
+	// Caller-supplied agent identity must match Core's session binding
+	// (API 5.4, AUTHZ 17.1 "caller-supplied identity mismatch").
+	if req.AgentInstanceID != nil && *req.AgentInstanceID != sess.AgentInstanceID {
+		return protocol.Failure(&rid, errs.New(errs.APIAgentNotRegistered, "The agent instance is not registered for this session.").
+			WithDetails(map[string]any{"reason_code": authorization.ReasonAgentUnregistered}))
+	}
+	if !m.Public && s.deps.Authz == nil {
+		return protocol.Failure(&rid, errs.New(errs.PermissionDenied, "Authorization is unavailable.").
+			WithDetails(map[string]any{"reason_code": authorization.ReasonStateUnavailable}))
 	}
 	// Requests are not cancelled by server shutdown: a mutation in progress
 	// completes or rolls back atomically inside its own deadline.

@@ -52,9 +52,9 @@ func validLabel(s string, max int) bool {
 }
 
 func (s *Server) registerSystem() {
-	s.Register(&Method{Name: "system.hello", PreHello: true, AllowedInRecovery: true, Timeout: TimeoutHealth, Fn: s.hello})
-	s.Register(&Method{Name: "system.health", Feature: FeatureSystem, AllowedInRecovery: true, Timeout: TimeoutHealth, Fn: s.health})
-	s.Register(&Method{Name: "system.capabilities", Feature: FeatureSystem, AllowedInRecovery: true, Timeout: TimeoutHealth, Fn: s.capabilities})
+	s.Register(&Method{Public: true, Name: "system.hello", PreHello: true, AllowedInRecovery: true, Timeout: TimeoutHealth, Fn: s.hello})
+	s.Register(&Method{Public: true, Name: "system.health", Feature: FeatureSystem, AllowedInRecovery: true, Timeout: TimeoutHealth, Fn: s.health})
+	s.Register(&Method{Public: true, Name: "system.capabilities", Feature: FeatureSystem, AllowedInRecovery: true, Timeout: TimeoutHealth, Fn: s.capabilities})
 }
 
 func (s *Server) hello(_ context.Context, sess *Session, req *protocol.Request) (any, error) {

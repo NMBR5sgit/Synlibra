@@ -25,6 +25,7 @@ func TestInitReopenAndLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := inst.Identity
+	before, _ := inst.DB.Read().AuditEvents(ctx, storageFilter())
 	if id.InstanceID == "" || id.OwnerPrincipalID == "" || id.MachineID == "" {
 		t.Fatalf("%+v", id)
 	}
@@ -42,7 +43,18 @@ func TestInitReopenAndLock(t *testing.T) {
 		t.Fatalf("identity changed on reopen: %+v vs %+v", inst2.Identity, id)
 	}
 	evs, _ := inst2.DB.Read().AuditEvents(ctx, (storageFilter()))
-	if len(evs) != 1 || evs[0].EventType != "core.initialized" {
-		t.Fatalf("expected exactly one init event, got %d", len(evs))
+	inits := 0
+	for _, e := range evs {
+		if e.EventType == "core.initialized" {
+			inits++
+		}
+	}
+	if inits != 1 || evs[0].EventType != "core.initialized" {
+		t.Fatalf("expected exactly one init event first, got %d", inits)
+	}
+	// Reopening must not re-run any bootstrap step (including the one-time
+	// owner baseline grants).
+	if len(evs) != len(before) {
+		t.Fatalf("reopen appended audit events: %d -> %d", len(before), len(evs))
 	}
 }

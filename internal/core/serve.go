@@ -41,7 +41,7 @@ func (i *Instance) NewServer(o ServeOptions) *api.Server {
 	}
 	return api.NewServer(api.Deps{DB: i.DB, Blobs: i.Blobs, CoreVersion: o.CoreVersion,
 		InstanceID: i.Identity.InstanceID, MachineID: i.Identity.MachineID,
-		Health: h.p.Load, Log: i.Log, Limits: lim})
+		Health: h.p.Load, Authz: i.Authz, Log: i.Log, Limits: lim})
 }
 
 // Serve listens on the configured endpoint and serves the API until ctx is

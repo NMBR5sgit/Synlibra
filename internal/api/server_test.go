@@ -150,7 +150,7 @@ func TestHelloNegotiation(t *testing.T) {
 		h.MaximumResponseBytes != 4<<20 || h.MaximumTransferBytes != 256<<20 || !ids.IsV7(h.SessionID) {
 		t.Fatalf("hello %+v", h)
 	}
-	if strings.Join(h.SupportedFeatures, ",") != FeatureSystem {
+	if strings.Join(h.SupportedFeatures, ",") != FeaturePermission+","+FeatureSystem {
 		t.Fatalf("features advertised beyond what is implemented: %v", h.SupportedFeatures)
 	}
 	// A second hello on the same connection is rejected; the session stays usable.
@@ -295,7 +295,7 @@ func TestHealthAndCapabilities(t *testing.T) {
 	if err := c.Call(ctxT(t), "system.health", nil, map[string]any{}, &h); err != nil {
 		t.Fatal(err)
 	}
-	if h.Status != "healthy" || h.Database["status"] != "healthy" || h.Database["schema_version"] != float64(1) ||
+	if h.Status != "healthy" || h.Database["status"] != "healthy" || h.Database["schema_version"] != float64(storage.LatestVersion()) ||
 		h.BlobStore["status"] != "healthy" || h.Policy["status"] != "not_configured" || len(h.DegradedReasons) != 0 {
 		t.Fatalf("health %+v", h)
 	}
@@ -313,7 +313,7 @@ func TestHealthAndCapabilities(t *testing.T) {
 	if err := c.Call(ctxT(t), "system.capabilities", nil, map[string]any{}, &caps); err != nil {
 		t.Fatal(err)
 	}
-	if caps.SchemaVersion != 1 || caps.SupportedProtocolVersions[0] != "1.0" || len(caps.Methods) != 3 ||
+	if caps.SchemaVersion != storage.LatestVersion() || caps.SupportedProtocolVersions[0] != "1.0" || len(caps.Methods) != 4 ||
 		caps.SupportedResourceTypes == nil || caps.MaximumTransferBytes != 256<<20 {
 		t.Fatalf("caps %+v", caps)
 	}
@@ -321,7 +321,7 @@ func TestHealthAndCapabilities(t *testing.T) {
 
 func TestRecoveryRequiredBlocksNonSystemMethods(t *testing.T) {
 	f := newFixture(t, DefaultLimits(), true, func(s *Server) {
-		s.Register(&Method{Name: "test.echo", Feature: "test.echo", Fn: func(context.Context, *Session, *protocol.Request) (any, error) {
+		s.Register(&Method{Public: true, Name: "test.echo", Feature: "test.echo", Fn: func(context.Context, *Session, *protocol.Request) (any, error) {
 			return map[string]any{"ok": true}, nil
 		}})
 	})
@@ -340,15 +340,15 @@ func TestHandlerFailureModes(t *testing.T) {
 	lim := DefaultLimits()
 	lim.MaxResponseBytes = 64 << 10
 	f := newFixture(t, lim, true, func(s *Server) {
-		s.Register(&Method{Name: "test.panic", Fn: func(context.Context, *Session, *protocol.Request) (any, error) { panic("boom: secret") }})
-		s.Register(&Method{Name: "test.slow", Timeout: 50 * time.Millisecond, Fn: func(ctx context.Context, _ *Session, _ *protocol.Request) (any, error) {
+		s.Register(&Method{Public: true, Name: "test.panic", Fn: func(context.Context, *Session, *protocol.Request) (any, error) { panic("boom: secret") }})
+		s.Register(&Method{Public: true, Name: "test.slow", Timeout: 50 * time.Millisecond, Fn: func(ctx context.Context, _ *Session, _ *protocol.Request) (any, error) {
 			<-ctx.Done()
 			return nil, ctx.Err()
 		}})
-		s.Register(&Method{Name: "test.big", Fn: func(context.Context, *Session, *protocol.Request) (any, error) {
+		s.Register(&Method{Public: true, Name: "test.big", Fn: func(context.Context, *Session, *protocol.Request) (any, error) {
 			return map[string]any{"x": strings.Repeat("a", 70<<10)}, nil
 		}})
-		s.Register(&Method{Name: "test.plainerr", Fn: func(context.Context, *Session, *protocol.Request) (any, error) {
+		s.Register(&Method{Public: true, Name: "test.plainerr", Fn: func(context.Context, *Session, *protocol.Request) (any, error) {
 			return nil, errors.New("internal path C:\\secret")
 		}})
 	})
@@ -404,7 +404,7 @@ func TestMaxConnectionsBusy(t *testing.T) {
 func TestShutdownDrainsInFlight(t *testing.T) {
 	started := make(chan struct{})
 	f := newFixture(t, DefaultLimits(), true, func(s *Server) {
-		s.Register(&Method{Name: "test.work", Timeout: 5 * time.Second, Fn: func(ctx context.Context, _ *Session, _ *protocol.Request) (any, error) {
+		s.Register(&Method{Public: true, Name: "test.work", Timeout: 5 * time.Second, Fn: func(ctx context.Context, _ *Session, _ *protocol.Request) (any, error) {
 			close(started)
 			time.Sleep(300 * time.Millisecond)
 			return map[string]any{"done": ctx.Err() == nil}, nil
@@ -436,7 +436,7 @@ func TestDisconnectAndTimeouts(t *testing.T) {
 	lim.FrameTimeout = 200 * time.Millisecond
 	release := make(chan struct{})
 	f := newFixture(t, lim, true, func(s *Server) {
-		s.Register(&Method{Name: "test.block", Timeout: 5 * time.Second, Fn: func(context.Context, *Session, *protocol.Request) (any, error) {
+		s.Register(&Method{Public: true, Name: "test.block", Timeout: 5 * time.Second, Fn: func(context.Context, *Session, *protocol.Request) (any, error) {
 			<-release
 			return map[string]any{}, nil
 		}})

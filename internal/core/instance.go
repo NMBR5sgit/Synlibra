@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/synlibra/synlibra/internal/authorization"
 	"github.com/synlibra/synlibra/internal/clock"
 	"github.com/synlibra/synlibra/internal/config"
 	"github.com/synlibra/synlibra/internal/errs"
@@ -38,7 +39,10 @@ type Instance struct {
 	// Health is the startup integrity report (healthy/degraded/recovery_required).
 	Health *storage.IntegrityReport
 	Log    *slog.Logger
-	lock   *platform.Lock
+	// Authz is the single authorization engine shared by every entry point.
+	Authz *authorization.Engine
+	audit *denialAuditor
+	lock  *platform.Lock
 }
 
 // RequiredSettings are the bootstrap singletons that must exist (DB spec §13).
@@ -108,6 +112,9 @@ func Open(ctx context.Context, cfg config.Config, o OpenOptions) (*Instance, err
 		return nil, err
 	}
 	inst.Identity = id
+	if err := inst.openAuthorization(ctx, o); err != nil {
+		return nil, err
+	}
 	// DB spec §10/§13. We hold the exclusive lock, so every temp file is
 	// abandoned. Missing/corrupt blobs are recorded explicitly (Repair).
 	rep, err := inst.DB.CheckIntegrity(ctx, inst.Blobs, storage.CheckOptions{
@@ -127,6 +134,10 @@ func Open(ctx context.Context, cfg config.Config, o OpenOptions) (*Instance, err
 // Close releases the database and the lock.
 func (i *Instance) Close() error {
 	var e error
+	if i.audit != nil {
+		i.audit.close() // flush denial records before the database closes
+		i.audit = nil
+	}
 	if i.DB != nil {
 		e = i.DB.Close()
 		i.DB = nil

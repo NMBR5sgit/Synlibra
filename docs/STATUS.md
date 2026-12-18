@@ -10,7 +10,7 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 | 1 | Core foundation: config, logging, errors, lifecycle | **Complete** (built with Phase 0) |
 | 2 | DB + storage: schema v1, migrations, blobs, transactions, integrity checks, backup | **Complete** (restore → Phase 8 maintenance API) |
 | 3 | IPC + API foundation | **Complete**: pipe/socket with OS peer auth, framing, SCP 1.0 envelope, `system.hello`/`health`/`capabilities`, schemas |
-| 4 | Principals + authorization | Storage only (principals, memberships, grants) |
+| 4 | Principals + authorization | **Complete**: single engine (`internal/authorization`), §11 decision order, registry, scopes, authority, capability, delegation, revocation, generation triggers, decision cache, audit, `permission.check`, API dispatch enforcement |
 | 5 | Resource lifecycle | Storage only (resources, revisions, index, deps, collections) |
 | 6 | Package standard | Not started |
 | 7 | Matching + rule evaluation (Tier 1 / Tier 2) | Not started |
@@ -23,8 +23,14 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 ## Latest test results
 
 `./scripts/regression.ps1` on Windows 11, Go 1.27.4, 2026-12-18:
-**91 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
-Fifteen packages, including the real-binary smoke test (build → init → serve →
+**117 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
+Sixteen packages. Phase 4 added an authorization suite against a real SQLite
+database covering every AUTHZ §17 group, a concurrency test (no allow after
+revocation commit), API tests over the real pipe, and core denial-audit
+tests. Regression found and fixed a Phase 1 race: concurrent identical blob
+puts on Windows hit a sharing violation that was misreported as
+`CORE.BLOB.CORRUPT`. It reproduced in about 3 of 400 runs before the fix and
+0 of 1000 after. The suite includes the real-binary smoke test (build → init → serve →
 real API hello/health over the pipe → endpoint-squatting refusal → lock
 contention → kill → check) and a kill-mid-write crash test (82 commits before SIGKILL; all
 atomic, integrity healthy after reopen).
@@ -34,7 +40,16 @@ atomic, integrity healthy after reopen).
 - Unix socket tests (`TestSocketPermissions`, `TestSocketRefusesUnsafePaths`, SO_PEERCRED)
   compile and vet locally but only execute in Linux/macOS CI.
 - Only the owning OS user is admitted to the endpoint. Additional local users and
-  service principals need an admin path (Phase 4).
+  service principals need an admin path (CLI/API in Phase 8).
+- Agent sessions cannot be bound yet. Until `agent.register` exists (Phase 9),
+  any request naming an `agent_instance_id` is refused (fail closed).
+- Organizational restrictions are enforced through the `Restrictions` hook.
+  The verified-policy implementation of that hook arrives with policy sync
+  (Phase 10). In standalone mode there are no restrictions.
+- Denial audit records are written asynchronously (R-11). If the 1024-entry
+  queue overflows, records are dropped and counted (`Instance.AuditStats`) and a
+  warning is logged. Allowed protected changes are always audited in their own
+  transaction.
 - `system.health` reports policy as `not_configured` until Phase 6/10 policy exists.
 - The race detector needs cgo, so it runs only in Linux CI, not on this host.
 - The audit hash chain is tamper-evident, not tamper-proof (DB spec §9). A
@@ -42,8 +57,10 @@ atomic, integrity healthy after reopen).
   not block startup.
 - Orphan blob files (written before a transaction that never committed) are
   reported by `check` but not deleted. Deletion waits for GC with a grace period (Phase 8).
-- Migration upgrade is tested with synthetic v2 migrations. Testing against a real
-  prior-version database becomes possible once schema v2 exists.
+- Schema v2 (migration 0002, authorization generation triggers) exists. The upgrade
+  path from a real v1 database is tested by `TestUpgradeV1ToV2AuthzTriggers`:
+  backup taken, data preserved, triggers live. Failure and rollback are tested
+  with synthetic migrations (`TestMigrationUpgradeBacksUpAndFailureRollsBack`).
 - The machine fingerprint is a random value created at init. Hardware binding
   is deferred to Phase 10 (enrollment).
 - Packages without a layer in `internal/archtest` fail the architecture test.
@@ -51,9 +68,9 @@ atomic, integrity healthy after reopen).
 
 ## Remaining work (next)
 
-1. Phase 4: authorization decision procedure, permission registry, generations,
-   cache invalidation, `permission.check`, wiring authz into API dispatch.
-2. Phases 5-12 per the handoff. Restore (DB spec §12 steps 1-9) lands with
+1. Phase 5: resource lifecycle API (`resource.create/update/set_state/get/list`)
+   with authorization through `Engine.Require` inside each mutation transaction.
+2. Phases 6-12 per the handoff. Restore (DB spec §12 steps 1-9) lands with
    the maintenance API in Phase 8.
 
 ## Open product questions (needed before release, not before implementation)

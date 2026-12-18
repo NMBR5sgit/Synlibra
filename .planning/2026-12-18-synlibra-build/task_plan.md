@@ -10,7 +10,7 @@ See "Current Phase". Each phase: implement -> test -> fix -> regression (`go tes
 
 ## Current Phase
 
-Phase 4: principals + authorization
+Phase 5: resource lifecycle
 
 ## Phases
 
@@ -20,12 +20,12 @@ Phase 4: principals + authorization
 - **Status:** complete
 ### Phase 2: DB + storage (schema, migrations, blobs, tx)
 - **Status:** complete
-### Phase 4: principals + authorization (named pipe, framing, peer auth, system.hello/health)
+### Phase 3: IPC + API foundation (named pipe, framing, peer auth, system.hello/health)
 - **Status:** complete
 ### Phase 4: Principals + authorization
-- **Status:** in_progress
+- **Status:** complete
 ### Phase 5: Resource lifecycle
-- **Status:** pending
+- **Status:** in_progress
 ### Phase 6: Package standard (.synpkg)
 - **Status:** pending
 ### Phase 7: Matching + rule evaluation

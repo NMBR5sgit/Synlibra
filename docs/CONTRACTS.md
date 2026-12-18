@@ -22,7 +22,7 @@ become concrete files in the phase listed.
 | Frame format (4-byte BE length, limits) | `internal/ipc` | API §2-3 | Implemented |
 | Request/response envelope | `schemas/api/1.0/envelope.json`, `internal/api/protocol` | API §3-4, R-01 | Implemented (schema ↔ decoder sync test) |
 | Error codes | `internal/errs/registry.go` → `schemas/api/1.0/errors.json` | API §19, R-08, R-09 | Implemented; `errors.json` generated, golden-tested |
-| Method params/results | `schemas/api/1.0/methods/*.json` | API §6-18 | `system.hello`/`health`/`capabilities` implemented; every registered method must have a schema (test). Rest in Phases 4-9 |
+| Method params/results | `schemas/api/1.0/methods/*.json` | API §6-18 | `system.hello`/`health`/`capabilities` and `permission.check` implemented; every registered method must have a schema (test), and the `permission.check` permission enum must equal the authorization registry (test). Rest in Phases 5-9 |
 | Idempotency | `idempotency_records` table | API §17 | Table implemented; logic in Phase 8 |
 | Transfers | `transfers` table, `internal/transfers` | API §13 | Table implemented; logic in Phase 8 |
 

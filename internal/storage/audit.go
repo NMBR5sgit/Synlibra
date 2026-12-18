@@ -81,6 +81,16 @@ func (t *Tx) AppendAudit(ctx context.Context, e *AuditEvent) error {
 	if err := checkDetails(e.Details); err != nil {
 		return err
 	}
+	// Bounded free-text fields: callers pass request-derived values (request
+	// IDs as correlation IDs), so the audit record cannot be bloated by them.
+	for _, f := range []struct {
+		v   *string
+		max int
+	}{{e.CorrelationID, 128}, {e.ReasonCode, 128}, {e.TargetType, 64}, {e.TargetID, 256}} {
+		if f.v != nil && len(*f.v) > f.max {
+			return errs.New(errs.SystemInternal, "audit event field exceeds its maximum length")
+		}
+	}
 	var lastSeq sql.NullInt64
 	var lastHash sql.NullString
 	err := t.tx.QueryRowContext(ctx, "SELECT event_sequence, event_hash FROM audit_events ORDER BY event_sequence DESC LIMIT 1").Scan(&lastSeq, &lastHash)
