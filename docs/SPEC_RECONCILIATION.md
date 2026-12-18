@@ -116,7 +116,7 @@ win over permissive ones.
 - Decision: **RPS is authoritative** for the resource document and package
   layout (it is the normative JSON-Schema 2020-12 spec). SRPS rules are applied
   where RPS is silent. Field-level differences are listed in this section when
-  Phase 6 is implemented (see R-07a…).
+  Phase 6 is implemented (see R-07a...).
 
 ## R-08 Errors for not-found vs forbidden
 
@@ -126,6 +126,33 @@ win over permissive ones.
   `CORE.RESOURCE.NOT_FOUND` (non-disclosure). `CORE.PERMISSION.DENIED` is
   returned only when the caller can already see the target (e.g. it may read
   but not update).
+
+## R-09 AUTHZ reason codes vs wire error codes
+
+- AUTHZ defines `AUTHN.*` / `AUTHZ.*` decision reason codes; the Core API wire
+  format uses dotted `CORE.*` codes (R-01).
+- Decision: the wire `error.code` is always a registered `CORE.*` code. The
+  AUTHZ reason is carried in `error.details.reason_code` (e.g.
+  `CORE.PERMISSION.DENIED` + `reason_code: "AUTHZ.NO_GRANT"`). Audit events
+  store the AUTHZ reason in `audit_events.reason_code`.
+
+## R-10 Retrieval profile (tier, priority, matching) for every resource type
+
+- MATCH defines Tier 1 (always injected) and Tier 2 (searched/matched). RPS
+  carries `tier`/`matching` only inside the `standing_rule` payload, and the
+  RPS envelope has `additionalProperties:false`.
+- Decision: every revision carries a Core-local **retrieval profile** in
+  `resource_revisions.retrieval_json` (`tier` 1|2, `priority` 0-1000,
+  optional `matching` expression, normalized `triggers`). It is Core metadata,
+  not part of the portable envelope, so packages stay RPS-valid.
+  - `standing_rule`: profile is derived from `payload.rule` (tier, priority,
+    matching); it cannot be overridden independently.
+  - Other types: default Tier 2, priority 500; the owner may set the profile.
+  - Imported or untrusted content can never self-elevate to Tier 1: Tier 1
+    requires trust level `locally_trusted` or higher, otherwise the resource
+    is indexed as Tier 2 and a validation warning is recorded.
+- A derived `resource_index` + `resource_index_terms` table pair (rebuildable,
+  same-transaction maintenance) serves Tier 1 loading and Tier 2 term lookup.
 
 ## Unresolved material decisions
 

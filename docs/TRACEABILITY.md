@@ -1,0 +1,65 @@
+# Requirements traceability matrix
+
+Requirement → spec source → implementation → verifying tests. Status values:
+**Done** (implemented + tested), **Partial**, **Planned** (phase).
+
+## Product invariants
+
+| ID | Requirement | Source | Implementation | Tests | Status |
+|---|---|---|---|---|---|
+| INV-1 | Exactly two tiers: Tier 1 always injected, Tier 2 searched/matched | MATCH §3.2, §8-9 | `resource_index.tier CHECK (1,2)`; retrieval in Phase 7 | Phase 7 | Partial |
+| INV-2 | Tier 1 never silently trimmed | MATCH §8 | Phase 7 (`incomplete` + warning) | Phase 7 | Planned |
+| INV-3 | Tier independent of type/category | Handoff, R-10 | `retrieval_json` per revision, separate `category` column | Phase 5 | Partial |
+| INV-4 | Untrusted content cannot self-elevate to Tier 1 | R-10, AUTHZ trust | Phase 5 validation | Phase 5 | Planned |
+| INV-5 | Context efficiency measured (tokens, latency, bytes) | Handoff §38+ | Phase 7/12 benchmarks | Phase 7/12 | Planned |
+| INV-6 | No dependency on the Standing Rules Database | Instructions | `go.mod` has no such module | `internal/archtest` (imports) | Done |
+
+## Storage (DB spec)
+
+| ID | Requirement | Source | Implementation | Tests | Status |
+|---|---|---|---|---|---|
+| DB-1 | WAL, `synchronous=FULL`, FK on every connection, busy timeout | DB §3, §6 | `storage/db.go` `dsn`, `checkConnection` | `TestForeignKeysOnEveryConnection`, `TestBusyTimeoutAcrossProcesses` | Done |
+| DB-2 | Never silently create a missing DB | DB §3 | `Options.Create` | `TestMissingDatabaseNotSilentlyCreated`, `TestInitReopenAndLock` | Done |
+| DB-3 | Checksummed, transactional migrations; refuse newer schema | DB §7 | `storage/migrate.go` | `TestChecksumMismatchDetected`, `TestUnsupportedNewerSchema`, `TestMigrationUpgradeBacksUpAndFailureRollsBack` | Done |
+| DB-4 | Verified backup before migration | DB §7, §12 | `backupBeforeMigration` (VACUUM INTO + integrity check) | `TestMigrationUpgradeBacksUpAndFailureRollsBack` | Done |
+| DB-5 | Revisions immutable; resources tombstoned | DB §4.6-4.7 | triggers `trg_revisions_*`, `trg_resources_no_delete` | `TestResourceLifecycleAndRevisions` | Done |
+| DB-6 | Current revision belongs to the same resource | DB §4.6 | composite FK `(id, current_revision_id)` | `TestResourceLifecycleAndRevisions` | Done |
+| DB-7 | Active resource requires a revision | DB §4.6 | trigger `trg_resources_active_needs_revision` | `TestActiveRequiresRevision` | Done |
+| DB-8 | Optimistic concurrency on revision updates | DB §6, API §16 | `SetCurrentRevision` with expected prev | `TestResourceLifecycleAndRevisions` | Done |
+| DB-9 | Collection/membership cycles rejected | DB §4.3, §4.12 | recursive CTE triggers | `TestCollectionCycleAndDependencies`, `TestMembershipCycleAndSystemPrincipal` | Done |
+| DB-10 | Missing dependencies reportable (no FK on target) | DB §4.11 | `resource_dependencies` | `TestCollectionCycleAndDependencies` | Done |
+| DB-11 | Append-only, hash-chained audit; no secrets in details | DB §9, AUTHZ §14.3 | `storage/audit.go`, triggers | `TestAuditAppendOnlyAndChain`, `TestAuditRejectsSecrets` | Done |
+| DB-12 | Change log only for committed transactions | DB §8 | `change_log` in the same tx | `TestFailedTxEmitsNoChange` | Done |
+| DB-13 | Content-addressed blobs; temp → fsync → verify → rename; no overwrite of a corrupt blob | DB §10 | `storage/blobs` | `TestPutReadVerifyDedup`, `TestHashAndSizeMismatch`, `TestCorruptionDetectedAndNotOverwritten`, `TestConcurrentIdenticalPuts` | Done |
+| DB-14 | Blob path never derived from caller names | DB §10, SECURITY | `RelPath` validates digest | `TestMissingAndInvalidDigest` | Done |
+| DB-15 | Blob GC only for pending_delete and unreferenced | DB §10 | `DeleteBlobRecord` | `TestBlobRecordsAndGC` | Done |
+| DB-16 | Blob/DB reconciliation scan | DB §10, §13 | Phase 2 close-out | — | Planned |
+| DB-17 | Policy sequence anti-rollback | DB §4.15, Dashboard | trigger `trg_policy_state_no_rollback` | `TestPolicyStateNoRollback` | Done |
+
+## Authorization (AUTHZ)
+
+| ID | Requirement | Source | Implementation | Tests | Status |
+|---|---|---|---|---|---|
+| AZ-1 | Positive grants only; immutable except revocation; no deletion | AUTHZ §5.1, R-02 | `permission_grants` + triggers | `TestGrantsImmutableRevocableCascade` | Done |
+| AZ-2 | Revoking an authority grant revokes derived grants | AUTHZ §15 | `RevokeDependentGrants` | `TestGrantsImmutableRevocableCascade` | Done |
+| AZ-3 | Decision procedure, permission registry, generations | AUTHZ §5.2, §11 | Phase 4 | Phase 4 | Planned |
+| AZ-4 | System principal cannot be removed | AUTHZ §3 | trigger | `TestMembershipCycleAndSystemPrincipal` | Done |
+| AZ-5 | Non-readable resources return NOT_FOUND | R-08 | Phase 4/5 | Phase 4/5 | Planned |
+
+## Core process and security
+
+| ID | Requirement | Source | Implementation | Tests | Status |
+|---|---|---|---|---|---|
+| SYS-1 | Single Core process per data directory | Handoff §26 | `platform.AcquireLock`, `core.Open` | `TestLockExclusive`, `TestInitReopenAndLock`, `TestSmokeBinary` | Done |
+| SYS-2 | Owner-only data directory | SECURITY §3 | `EnsurePrivateDir` (protected DACL / 0700) | `TestEnsurePrivateDir` | Done |
+| SYS-3 | Data directory bound to the owning OS user | SECURITY §3 | `core.verifyIdentity` | `TestInitReopenAndLock` | Partial (no negative cross-user test possible on a single-user host) |
+| SYS-4 | Strict, bounded configuration | Handoff §25.6 | `internal/config` | `TestRejections`, `TestOverrides` | Done |
+| SYS-5 | Log redaction of params/content/secrets | API §22, SECURITY §6 | `internal/logging` | `TestRedaction`, `TestSensitiveKey` | Done |
+| SYS-6 | Errors never expose internal causes | API §19 | `errs.E.Message` vs cause; CLI `fail` | `TestCLILifecycle` | Partial (full API in Phase 3) |
+| SYS-7 | Crash safety: DB valid after an unclean stop | DB §6 | WAL + FULL sync | `TestSmokeBinary` (kill → check) | Partial (crash mid-write in Phase 2 close-out) |
+| SYS-8 | Layered dependency direction | ARCHITECTURE §4 | `internal/archtest` | `TestDependencyDirection` | Done |
+| SYS-9 | RFC 8785 canonical JSON; strict decoding (dup keys, depth 64) | API §4, RPS §5 | `internal/canonjson` | canonjson tests (RFC example) | Done |
+| SYS-10 | UUIDv7 identifiers | DB §2.1 | `internal/ids` | ids tests | Done |
+
+Rows for API, packages, matching, agent and Dashboard requirements are added
+as each phase begins. Handoff §25-37 acceptance criteria map 1:1 to new rows.

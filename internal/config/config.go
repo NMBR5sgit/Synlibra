@@ -136,7 +136,9 @@ func (c *Config) Validate() error {
 }
 
 // Durations helpers.
-func (c *Config) BusyTimeout() time.Duration { return time.Duration(c.DBBusyTimeoutMS) * time.Millisecond }
+func (c *Config) BusyTimeout() time.Duration {
+	return time.Duration(c.DBBusyTimeoutMS) * time.Millisecond
+}
 func (c *Config) TransferLifetime() time.Duration {
 	return time.Duration(c.TransferLifetimeMinutes) * time.Minute
 }

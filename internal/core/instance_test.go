@@ -1,0 +1,48 @@
+package core
+
+import (
+	"context"
+	"testing"
+
+	"github.com/synlibra/synlibra/internal/config"
+	"github.com/synlibra/synlibra/internal/errs"
+)
+
+func testConfig(t *testing.T) config.Config {
+	c := config.Defaults()
+	c.DataDir = t.TempDir()
+	return c
+}
+
+func TestInitReopenAndLock(t *testing.T) {
+	ctx := context.Background()
+	cfg := testConfig(t)
+	if _, err := Open(ctx, cfg, OpenOptions{}); errs.CodeOf(err) != errs.DBNotInitialized {
+		t.Fatalf("uninitialized open: %v", err)
+	}
+	inst, err := Open(ctx, cfg, OpenOptions{Init: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := inst.Identity
+	if id.InstanceID == "" || id.OwnerPrincipalID == "" || id.MachineID == "" {
+		t.Fatalf("%+v", id)
+	}
+	// Second process (simulated) cannot open the same directory.
+	if _, err := Open(ctx, cfg, OpenOptions{}); errs.CodeOf(err) != errs.DBLocked {
+		t.Fatalf("expected lock error, got %v", err)
+	}
+	inst.Close()
+	inst2, err := Open(ctx, cfg, OpenOptions{Init: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst2.Close()
+	if inst2.Identity != id {
+		t.Fatalf("identity changed on reopen: %+v vs %+v", inst2.Identity, id)
+	}
+	evs, _ := inst2.DB.Read().AuditEvents(ctx, (storageFilter()))
+	if len(evs) != 1 || evs[0].EventType != "core.initialized" {
+		t.Fatalf("expected exactly one init event, got %d", len(evs))
+	}
+}
