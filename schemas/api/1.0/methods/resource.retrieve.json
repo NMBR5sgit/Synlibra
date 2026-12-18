@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/resource.retrieve.json",
+  "title": "resource.retrieve",
+  "description": "Core API spec 8.3, R-17. Evaluates the caller's whole context in one snapshot: every applicable Tier 1 rule (never truncated, never filtered), then Tier 2 resources in deterministic order within the byte budget (limits.maximum_content_bytes of canonical JSON, default none) and result limit (limits.maximum_results 1-1000, default 100). Requires resource.list on the caller's user scope; each resource is filtered by resource.read. status complete_with_warnings only for optional omissions; incomplete when mandatory content cannot be delivered; blocked on unresolved conflict or acknowledgment requirement. Statuses other than complete are audited. include_content defaults to true.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Matching inputs (MATCH 4.2): request_type, application_name, task_categories, task_tags, project_id, project_tags, language, frameworks, file_types, environment_tags, explicit_resource_ids, exclusions. These are inputs, never proof of identity or authorization. Verified fields (principal, machine, agent, organization, teams) are established by Core and are rejected if supplied. Limits: lists 256 items, 1024 in total, identifiers 1-256 bytes, text 1024 characters, whole context 64 KiB."
+        },
+        "query": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Free text matched against Tier 2 triggers only (whole normalized terms). Never selects Tier 1."
+        },
+        "resource_types": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "collection",
+              "configuration",
+              "document",
+              "fact",
+              "mcp_server",
+              "skill",
+              "standing_rule",
+              "template",
+              "tool_definition",
+              "workflow"
+            ]
+          },
+          "description": "Restricts Tier 2 only; Tier 1 is never filtered."
+        },
+        "limits": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "maximum_results": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "maximum_content_bytes": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "include_dependencies": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "include_content": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "retrieval_id",
+        "status",
+        "evaluation_status",
+        "mandatory_complete",
+        "mandatory_resources",
+        "conditional_resources",
+        "dependencies",
+        "omissions",
+        "conflicts",
+        "requirements",
+        "blocking_requirements",
+        "errors",
+        "delivery",
+        "mandatory_resource_count",
+        "optional_resource_count",
+        "omitted_resource_count",
+        "change_sequence",
+        "policy_generation",
+        "matching_language_version",
+        "context_fields"
+      ],
+      "properties": {
+        "retrieval_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "status": {
+          "enum": [
+            "complete",
+            "complete_with_warnings",
+            "incomplete",
+            "blocked"
+          ]
+        },
+        "evaluation_status": {
+          "enum": [
+            "complete",
+            "complete_with_optional_omissions",
+            "degraded",
+            "mandatory_context_overflow",
+            "conflict",
+            "mandatory_context_incomplete",
+            "blocked",
+            "failed"
+          ]
+        },
+        "mandatory_complete": {
+          "type": "boolean"
+        },
+        "mandatory_resources": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Tier 1 references in presentation order (authority, priority, ID). Never filtered or ranked away."
+        },
+        "conditional_resources": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Tier 2 references in documented deterministic order."
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Resolved dependencies delivered with their dependents; each keeps its own authority."
+        },
+        "omissions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Resources not delivered, with reasons; only resources the caller may read are named."
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Declared conflicts and how authority resolved them."
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Acknowledgment requirements and states."
+        },
+        "blocking_requirements": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Requirements that block managed operations."
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Structured evaluation errors (MATCH 15.1)."
+        },
+        "delivery": {
+          "type": "object",
+          "description": "Budget and enforcement facts; enforcement_verified is always false."
+        },
+        "mandatory_resource_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "optional_resource_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "omitted_resource_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "change_sequence": {
+          "type": "integer"
+        },
+        "policy_generation": {
+          "type": "integer"
+        },
+        "matching_language_version": {
+          "type": "string"
+        },
+        "context_fields": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Context fields evaluated, with their source (core_verified, agent_supplied, ...); values are not echoed."
+        }
+      }
+    }
+  }
+}

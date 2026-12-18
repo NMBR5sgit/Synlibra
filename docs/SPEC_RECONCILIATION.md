@@ -720,6 +720,18 @@ Phase 7 builds the engine; Phase 8 exposes it as `resource.retrieve` and
   `candidate_limit_exceeded`), at most 1000 results (default 100), a query of
   at most 4096 characters.
 
+## R-18 Retrieval, governance and maintenance API gaps filled in Phase 8
+
+1. **`resource.retrieve` request shape.** Params are `context` (matching registry fields only), `query`, top-level `resource_types`, `limits{maximum_results, maximum_content_bytes}`, `include_dependencies`, `include_content`. The spec example nests `resource_types` in `context`, but the context builder rejects unknown fields, so it is lifted to the top level. The `warnings` field is dropped: `errors` and `omissions` carry that information. `status` is the API retrieval status; `evaluation_status` is the detailed MATCH status.
+2. **`resource.evaluate_rules`.** Evaluates standing rules only (no content). `decision` comes from `rules.Decision(status, ack_blocked)`; only `allow` is permissive and `enforcement_verified` is always false. `operation_id` is echoed.
+3. **Authorization.** Both are self-authorized: the engine requires `resource.list` on the person's user scope and filters each resource by `resource.read`.
+4. **`changes.get_since`.** Requires `resource.list`. Resource changes disclose `entity_id` only if readable or owned; every other entry is redacted but still signals a change. `full_refresh` is true when the cursor is older than the retained history or ahead of Core. `last_sequence` is the cursor to resume from, so clients can advance past filtered rows.
+5. **`audit.get_events`.** Requires `audit.read` on the user scope. Without `audit.read` at global scope only events of the person and their agent principals are returned; the restriction is applied in the query, before any record is read.
+6. **Acknowledgments.** `acknowledgment.submit` records for the person, never a caller-chosen identity or time. It is verified only when Core can establish the action: a direct local session with `interactive_local`, or an agent of capability level 2+ with `host_verified_user_action` and a `host_event_id`. Everything else is stored unverified and never satisfies a requirement. Unknown, rescinded or revision-mismatched requirements are `CORE.ACK.INVALID`. `acknowledgment.get_status` adds `determinable`: false when an organization is enrolled but no requirement source exists, so an empty list means "unknown", not "none".
+7. **Policy.** `policy.get_requirements` returns `policy_evaluation` complete/incomplete with a reason; an enrolled installation without a verified, fresh policy and requirement source is incomplete (fail-safe). `api.Deps.Requirements` is the injection point; Phase 10 supplies the real source. Standalone reports `not_enrolled` with nothing required.
+8. **`maintenance.health_check`.** Requires `maintenance.run` at global scope and only reports; repair is a CLI action.
+9. **Blob GC (closes the R-16 gap).** `DB.CollectBlobs` and `synlibra-core gc [-dry-run]`. An unreferenced blob is first marked `pending_delete`, removed only on a later run after a grace period (minimum 30 minutes, longer than a transfer's 15), the record delete re-checks references in SQL, and the file is removed only after the record. Record-less files are removed only when older than the grace. An import that re-references a pending blob resets it to `available`; referenced blobs are never touched.
+10. **Deferred.** Restore (DB spec A12 steps 1-9) and a resource trust-change method are not implemented; the person-only CLI trust commands from Phase 6 remain the trust path. Both are tracked in STATUS.
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a

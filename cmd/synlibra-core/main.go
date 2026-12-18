@@ -42,6 +42,7 @@ commands:
   check     verify database integrity, migrations and audit chain
   migrate   apply pending schema migrations (with verified backup)
   serve     run the Core service until interrupted
+  gc [-dry-run]         reclaim unreferenced blob content (30 min minimum grace; Core stopped)
   backup -dir D         write a verified consistent backup (DB + blobs) to new dir D
   verify-backup -dir D  verify a backup without modifying it
   signing-key-create -key-id K -publisher-id P -publisher-name N
@@ -75,6 +76,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	pubKey := fs.String("public-key", "", "base64 Ed25519 public key (trust-add)")
 	publisherID := fs.String("publisher-id", "", "package publisher identifier")
 	publisherName := fs.String("publisher-name", "", "package publisher display name")
+	dryRun := fs.Bool("dry-run", false, "gc: report without changing anything")
 	validUntil := fs.String("valid-until", "", "UTC RFC 3339 end of trust (trust-add)")
 	if err := fs.Parse(rest); err != nil {
 		return 2
@@ -128,6 +130,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		return 0
+	case "gc":
+		inst, err := core.Open(ctx, cfg, core.OpenOptions{Log: log})
+		if err != nil {
+			return fail(stderr, err)
+		}
+		defer inst.Close()
+		rep, err := inst.DB.CollectBlobs(ctx, inst.Blobs, storage.MinGCGrace, *dryRun)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		return printJSON(stdout, map[string]any{"status": "ok", "gc": rep})
 	case "backup", "verify-backup":
 		if *target == "" {
 			fmt.Fprintf(stderr, "%s requires -dir\n", cmd)

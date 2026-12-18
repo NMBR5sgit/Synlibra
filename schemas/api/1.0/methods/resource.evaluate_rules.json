@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/resource.evaluate_rules.json",
+  "title": "resource.evaluate_rules",
+  "description": "Core API spec 8.4, R-06, R-17. Evaluates standing rules (Tier 1 and matching Tier 2) without content. decision: allow | deny | require_acknowledgment | conflict | incomplete; only allow is permissive, and an allow is an evaluation result, never proof that a host enforced anything (enforcement.enforcement_verified is always false). operation_id is echoed. Requires resource.list on the caller's user scope.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Matching inputs (MATCH 4.2): request_type, application_name, task_categories, task_tags, project_id, project_tags, language, frameworks, file_types, environment_tags, explicit_resource_ids, exclusions. These are inputs, never proof of identity or authorization. Verified fields (principal, machine, agent, organization, teams) are established by Core and are rejected if supplied. Limits: lists 256 items, 1024 in total, identifiers 1-256 bytes, text 1024 characters, whole context 64 KiB."
+        },
+        "query": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "operation_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision",
+        "completeness",
+        "evaluation_status",
+        "matched_rules",
+        "mandatory_requirements",
+        "conflicts",
+        "errors",
+        "enforcement",
+        "operation_id",
+        "policy_generation",
+        "change_sequence",
+        "decision_id"
+      ],
+      "properties": {
+        "decision": {
+          "enum": [
+            "allow",
+            "deny",
+            "require_acknowledgment",
+            "conflict",
+            "incomplete"
+          ]
+        },
+        "completeness": {
+          "enum": [
+            "complete",
+            "complete_with_warnings",
+            "incomplete",
+            "blocked"
+          ]
+        },
+        "evaluation_status": {
+          "enum": [
+            "complete",
+            "complete_with_optional_omissions",
+            "degraded",
+            "mandatory_context_overflow",
+            "conflict",
+            "mandatory_context_incomplete",
+            "blocked",
+            "failed"
+          ]
+        },
+        "matched_rules": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Standing rules selected, Tier 1 first."
+        },
+        "mandatory_requirements": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Blocking acknowledgment requirements."
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Declared conflicts."
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Structured evaluation errors."
+        },
+        "enforcement": {
+          "type": "object"
+        },
+        "operation_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "policy_generation": {
+          "type": "integer"
+        },
+        "change_sequence": {
+          "type": "integer"
+        },
+        "decision_id": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/changes.get_since.json",
+  "title": "changes.get_since",
+  "description": "Core API spec 14.1. Committed changes after after_sequence (maximum_results 1-1000, default 500). entity_id is disclosed only for resources the caller may read or owns; other entries are redacted but still signal that something changed. full_refresh=true when after_sequence is older than the retained history or ahead of Core: discard caches and reload. Resume from last_sequence. Changes are not authorization decisions. Requires resource.list.",
+  "$defs": {
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "after_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maximum_results": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "changes",
+        "latest_sequence",
+        "last_sequence",
+        "has_more",
+        "full_refresh"
+      ],
+      "properties": {
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sequence",
+              "entity_type",
+              "entity_id",
+              "change_type",
+              "changed_at",
+              "generation"
+            ],
+            "properties": {
+              "sequence": {
+                "type": "integer"
+              },
+              "entity_type": {
+                "type": "string"
+              },
+              "entity_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "change_type": {
+                "type": "string"
+              },
+              "changed_at": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "latest_sequence": {
+          "type": "integer"
+        },
+        "last_sequence": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        },
+        "full_refresh": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

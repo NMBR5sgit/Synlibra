@@ -150,3 +150,14 @@ Requirement → spec source → implementation → verifying tests. Status value
 
 Rows for API, packages, matching, agent and Dashboard requirements are added
 as each phase begins. Handoff §25-37 acceptance criteria map 1:1 to new rows.
+
+## Phase 8: API
+
+| ID | Requirement | Source | Implementation | Tests | Status |
+|---|---|---|---|---|---|
+| AP-1 | Retrieval and rule evaluation reachable over the API with verified context only | API 8.3, 8.4, R-18 | `resource.retrieve`, `resource.evaluate_rules` | `TestRetrieveAndEvaluateEndToEnd` | Done |
+| AP-2 | Changes: redaction of unreadable resources, paging, full_refresh | API 14 | `changesSince` | `TestChangesAndAudit`, `TestGovernanceMethodsEnforceAuthorizationAndScope` | Done |
+| AP-3 | Audit read scoped to the person and their agents before any record is read | API 15 | `auditEvents` | `TestGovernanceMethodsEnforceAuthorizationAndScope` | Done |
+| AP-4 | Acknowledgments verified only by a host-established action; claims never self-verify | API 11 | `ackSubmit` | `TestAcknowledgmentEndToEnd`, `TestAgentAcknowledgmentVerification` | Done |
+| AP-5 | Unknown policy never reads as "no restrictions" | API 12 | `policyRequirements` | `TestPolicyAndMaintenance` | Done |
+| AP-6 | Blob GC: grace, mark-then-sweep, referenced content never removed | R-16, R-18 | `DB.CollectBlobs` | `TestCollectBlobs` | Done |

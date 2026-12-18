@@ -113,7 +113,15 @@ func TestMethodSchemasMatchImplementation(t *testing.T) {
 		{"api/1.0/methods/package.validate.json", packages.Report{}, packageValidateParams{}, true},
 		{"api/1.0/methods/package.import.json", packages.ImportResult{}, packageImportParams{}, true},
 		{"api/1.0/methods/package.export.json", packages.ExportResult{}, packageExportParams{}, true},
-	}
+		{"api/1.0/methods/resource.retrieve.json", RetrieveResult{}, retrieveParams{}, true},
+		{"api/1.0/methods/resource.evaluate_rules.json", EvaluateRulesResult{}, evaluateParams{}, true},
+		{"api/1.0/methods/acknowledgment.get_status.json", AckStatusResult{}, emptyAckParams{}, true},
+		{"api/1.0/methods/acknowledgment.submit.json", AckSubmitResult{}, ackSubmitParams{}, true},
+		{"api/1.0/methods/policy.get_status.json", PolicyStatusResult{}, emptyAckParams{}, true},
+		{"api/1.0/methods/policy.get_requirements.json", PolicyRequirementsResult{}, emptyAckParams{}, true},
+		{"api/1.0/methods/changes.get_since.json", ChangesResult{}, changesParams{}, true},
+		{"api/1.0/methods/audit.get_events.json", AuditResult{}, auditParams{}, true},
+		{"api/1.0/methods/maintenance.health_check.json", HealthCheckResult{}, healthCheckParams{}, true}}
 	for _, c := range cases {
 		defs := loadSchema(t, c.file)["$defs"].(map[string]any)
 		res := defs["result"].(map[string]any)

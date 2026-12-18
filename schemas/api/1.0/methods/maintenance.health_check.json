@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/maintenance.health_check.json",
+  "title": "maintenance.health_check",
+  "description": "Core API spec 6. Runs the database, foreign-key, audit-chain and blob checks without repairing anything (repair is a CLI action). verify_blob_hashes re-hashes every blob. Requires maintenance.run at global scope.",
+  "$defs": {
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "verify_blob_hashes": {
+          "type": "boolean"
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "checked_at",
+        "problems",
+        "blobs_checked",
+        "blobs_verified",
+        "orphan_blob_files",
+        "abandoned_temp_files",
+        "audit_first_bad_sequence"
+      ],
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "checked_at": {
+          "type": "string"
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Problems found (check, code, subject, severity)."
+        },
+        "blobs_checked": {
+          "type": "integer"
+        },
+        "blobs_verified": {
+          "type": "integer"
+        },
+        "orphan_blob_files": {
+          "type": "integer"
+        },
+        "abandoned_temp_files": {
+          "type": "integer"
+        },
+        "audit_first_bad_sequence": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}

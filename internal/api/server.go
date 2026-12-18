@@ -17,6 +17,7 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/api/protocol"
 	"github.com/NMBR5sgit/Synlibra/internal/authorization"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/evaluation"
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
 	"github.com/NMBR5sgit/Synlibra/internal/ipc"
 	"github.com/NMBR5sgit/Synlibra/internal/packages"
@@ -64,6 +65,9 @@ type Deps struct {
 	PackageFormats   []string
 	// Signer is the local package signing key (nil: signing unavailable).
 	Signer *packages.Signer
+	// Requirements supplies acknowledgment requirements from verified
+	// organizational policy (Phase 10). nil in standalone installations.
+	Requirements evaluation.RequirementSource
 }
 
 // Session is per-connection state. Identity comes only from the transport.
@@ -129,6 +133,8 @@ type Server struct {
 	xferOnce  sync.Once
 	packages  *packages.Service
 	pkgOnce   sync.Once
+	eval      *evaluation.Engine
+	evalOnce  sync.Once
 
 	mu     sync.Mutex
 	conns  map[*ipc.Conn]struct{}
@@ -151,6 +157,8 @@ func NewServer(d Deps) *Server {
 	s.registerPermission()
 	s.registerResource()
 	s.registerPackage()
+	s.registerRetrieval()
+	s.registerGovernance()
 	return s
 }
 

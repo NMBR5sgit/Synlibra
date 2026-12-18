@@ -150,7 +150,7 @@ func TestHelloNegotiation(t *testing.T) {
 		h.MaximumResponseBytes != 4<<20 || h.MaximumTransferBytes != 256<<20 || !ids.IsV7(h.SessionID) {
 		t.Fatalf("hello %+v", h)
 	}
-	if strings.Join(h.SupportedFeatures, ",") != FeatureContentTransfer+","+FeaturePackageExport+","+FeaturePackageImport+","+FeaturePermission+","+FeatureResourceLifecycle+","+FeatureResourceRead+","+FeatureSystem {
+	if strings.Join(h.SupportedFeatures, ",") != FeatureAcknowledgment+","+FeatureAudit+","+FeatureChanges+","+FeatureContentTransfer+","+FeatureMaintenance+","+FeaturePackageExport+","+FeaturePackageImport+","+FeaturePermission+","+FeaturePolicy+","+FeatureEvaluateRules+","+FeatureResourceLifecycle+","+FeatureResourceRead+","+FeatureRetrieve+","+FeatureSystem {
 		t.Fatalf("features advertised beyond what is implemented: %v", h.SupportedFeatures)
 	}
 	// A second hello on the same connection is rejected; the session stays usable.
@@ -313,7 +313,7 @@ func TestHealthAndCapabilities(t *testing.T) {
 	if err := c.Call(ctxT(t), "system.capabilities", nil, map[string]any{}, &caps); err != nil {
 		t.Fatal(err)
 	}
-	if caps.SchemaVersion != storage.LatestVersion() || caps.SupportedProtocolVersions[0] != "1.0" || len(caps.Methods) != 18 ||
+	if caps.SchemaVersion != storage.LatestVersion() || caps.SupportedProtocolVersions[0] != "1.0" || len(caps.Methods) != 27 ||
 		caps.SupportedResourceTypes == nil || caps.MaximumTransferBytes != 256<<20 {
 		t.Fatalf("caps %+v", caps)
 	}

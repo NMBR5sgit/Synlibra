@@ -40,6 +40,9 @@ func TestCLILifecycle(t *testing.T) {
 	if code, m, e := runCLI(t, "check", "-data-dir", dir); code != 0 || m["status"] != "healthy" {
 		t.Fatalf("check: %d %v %s", code, m, e)
 	}
+	if code, m, e := runCLI(t, "gc", "-data-dir", dir, "-dry-run"); code != 0 || m["status"] != "ok" {
+		t.Fatalf("gc: %d %v %s", code, m, e)
+	}
 	bk := filepath.Join(t.TempDir(), "bk")
 	if code, m, e := runCLI(t, "backup", "-data-dir", dir, "-dir", bk); code != 0 || m["status"] != "created" {
 		t.Fatalf("backup: %d %v %s", code, m, e)

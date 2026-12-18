@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/audit.get_events.json",
+  "title": "audit.get_events",
+  "description": "Core API spec 15.1. Read-only audit records after after_sequence (maximum_results 1-1000, default 100). Requires audit.read on the caller's user scope; without audit.read at global scope only events of the caller's person and their agents are returned (scope restriction applies before records are read). Resume from last_sequence.",
+  "$defs": {
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "after_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maximum_results": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "filters": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "event_types": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "maxItems": 32,
+              "items": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              }
+            },
+            "target_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "events",
+        "last_sequence",
+        "has_more"
+      ],
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Audit events (id, event_sequence, event_type, result, details, hash chain ...)."
+        },
+        "last_sequence": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

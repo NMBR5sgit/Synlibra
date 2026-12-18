@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/NMBR5sgit/Synlibra/internal/authorization"
 	"github.com/NMBR5sgit/Synlibra/internal/resources"
 	"github.com/NMBR5sgit/Synlibra/internal/rules"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
@@ -335,23 +336,57 @@ func (e *Engine) resolveConflict(sel *selection, typ, group string, members []*s
 	out.Conflicts = append(out.Conflicts, c)
 }
 
-// evaluateRequirements is Stage 9.
-func (e *Engine) evaluateRequirements(ctx context.Context, q storage.Q, c resources.Caller, human string, capLevel int, sel *selection) error {
+// HasRequirementSource reports whether acknowledgment requirements can be
+// determined at all (false in standalone installations before policy exists).
+func (e *Engine) HasRequirementSource() bool { return e.Requirements != nil }
+
+// Requirement returns one applicable requirement definition by ID.
+func (e *Engine) Requirement(ctx context.Context, q storage.Q, sub authorization.Subject, human, id string) (*Requirement, error) {
 	if e.Requirements == nil {
-		return nil
+		return nil, nil
 	}
-	reqs, err := e.Requirements.Requirements(ctx, q, c.Subject, human)
+	reqs, err := e.Requirements.Requirements(ctx, q, sub, human)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	for i := range reqs {
+		if reqs[i].ID == id {
+			return &reqs[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// RequirementStates evaluates every applicable requirement for a person from
+// the append-only acknowledgment record, ordered by requirement ID.
+func (e *Engine) RequirementStates(ctx context.Context, q storage.Q, sub authorization.Subject, human string) ([]RequirementState, error) {
+	if e.Requirements == nil {
+		return []RequirementState{}, nil
+	}
+	reqs, err := e.Requirements.Requirements(ctx, q, sub, human)
+	if err != nil {
+		return nil, err
 	}
 	sort.Slice(reqs, func(i, j int) bool { return reqs[i].ID < reqs[j].ID })
 	now := e.clock.Now()
+	out := make([]RequirementState, 0, len(reqs))
 	for _, r := range reqs {
 		acks, err := q.AcknowledgmentsOf(ctx, human, r.ID)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		st := EvaluateAcknowledgment(r, acks, now)
+		out = append(out, EvaluateAcknowledgment(r, acks, now))
+	}
+	return out, nil
+}
+
+// evaluateRequirements is Stage 9.
+func (e *Engine) evaluateRequirements(ctx context.Context, q storage.Q, c resources.Caller, human string, capLevel int, sel *selection) error {
+	states, err := e.RequirementStates(ctx, q, c.Subject, human)
+	if err != nil {
+		return err
+	}
+	for _, st := range states {
 		sel.out.Requirements = append(sel.out.Requirements, st)
 		if st.Blocking {
 			sel.out.BlockingRequirements = append(sel.out.BlockingRequirements, st)

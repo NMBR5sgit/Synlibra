@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/policy.get_requirements.json",
+  "title": "policy.get_requirements",
+  "description": "Core API spec 12.2. Applicable mandatory requirements. An empty list means no restrictions only when policy_evaluation is complete; an enrolled installation without a verified, fresh policy and requirement source reports incomplete with a reason. Requires policy.view.",
+  "$defs": {
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_evaluation",
+        "reason",
+        "requirements",
+        "policy_generation",
+        "change_sequence"
+      ],
+      "properties": {
+        "policy_evaluation": {
+          "enum": [
+            "complete",
+            "incomplete"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "requirement_id",
+              "state",
+              "blocking",
+              "resource_id"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "acknowledgment",
+                  "policy_freshness"
+                ]
+              },
+              "requirement_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "blocking": {
+                "type": "boolean"
+              },
+              "resource_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "policy_generation": {
+          "type": "integer"
+        },
+        "change_sequence": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}

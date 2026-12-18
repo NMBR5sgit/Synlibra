@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/acknowledgment.submit.json",
+  "title": "acknowledgment.submit",
+  "description": "Core API spec 11.2. Records an acknowledgment for the caller's person (never another identity or a caller-supplied time). Verified only when Core can establish the user action: a direct local session with evidence interactive_local, or an agent of capability level 2+ with host_verified_user_action and a host_event_id. Anything else is stored as unverified and never satisfies a requirement. CORE.ACK.INVALID when the requirement is unknown, rescinded or bound to another revision. Requires acknowledgment.record. Supports idempotency keys.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requirement_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "revision_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "interactive_local",
+                "host_verified_user_action",
+                "host_reported"
+              ]
+            },
+            "host_event_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "acknowledgment_id",
+        "verification_status",
+        "requirement_status"
+      ],
+      "properties": {
+        "acknowledgment_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "verification_status": {
+          "enum": [
+            "verified",
+            "unverified"
+          ]
+        },
+        "requirement_status": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

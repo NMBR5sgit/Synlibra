@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/acknowledgment.get_status.json",
+  "title": "acknowledgment.get_status",
+  "description": "Core API spec 11.1. Requirements applicable to the caller's person with their states (required, acknowledged_unverified, acknowledgment_rejected, revision_changed, verified, expired, rescinded, exception_applies). determinable=false means requirements cannot be determined (an organization is enrolled but no verified policy source is available); an empty list then means unknown, not none. Requires acknowledgment.view on the caller's user scope.",
+  "$defs": {
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requirements",
+        "blocking",
+        "determinable"
+      ],
+      "properties": {
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Requirement states."
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "determinable": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

@@ -27,7 +27,7 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 | 5 | Resource lifecycle | **Complete**: RPS envelope + 10 payload validators, lifecycle transition table, immutable revisions with CAS, dependencies/collections with cycle checks, attachments, trust-gated retrieval profile, `synlibra.match` static validation, SemVer, idempotency, seven `resource.*` API methods + schemas (R-15) |
 | 6 | Package standard | **Complete**: `.synpkg` archive inspection (RPS 3.3 path rules and limits, ZIP-bomb safe), strict manifest + digest + inventory, Ed25519 signatures with trust anchors (person-only CLI), two-step validate/import (`copy` with identity remapping, `install_update` with confirmed expected changes), atomic commit with provenance, self-validating deterministic export, chunked content transfer, seven `content.*`/`package.*` API methods + schemas, schema v3 (R-16) |
 | 7 | Matching + rule evaluation (Tier 1 / Tier 2) | **Complete**: `synlibra.match` three-valued evaluation, verified context, status registry, evaluation pipeline (`internal/evaluation`): Tier 1 with declared unknown behavior, deterministic Tier 2, authorized transitive dependencies, authority/conflicts/supersession, acknowledgment requirements, byte budgets, integrity/validity re-checks, snapshot reads, audit (R-17). API methods in Phase 8 |
-| 8 | Complete Core API | Not started |
+| 8 | Complete Core API | **Mostly complete**: esource.retrieve, esource.evaluate_rules, cknowledgment.get_status/submit, policy.get_status/get_requirements, changes.get_since, udit.get_events, maintenance.health_check + schemas, blob GC (synlibra-core gc) (R-18). Restore and a resource trust-change method are deferred |
 | 9 | Agent integration contract | Not started |
 | 10 | Enrollment + policy sync (open protocol + Core client; MIT) | Not started (policy_state storage + anti-rollback trigger exist) |
 | 11 | Compliance Engine integration contract (server is the separate paid product, R-12) | Not started |
@@ -111,8 +111,7 @@ atomic, integrity healthy after reopen).
 
 ## Remaining work (next)
 
-1. Phase 8: complete Core API (`resource.retrieve`, `resource.evaluate_rules`, acknowledgments,
-   policy, changes, audit, trust changes, restore, blob GC).
+1. Phase 8 remainder: restore (DB spec A12 steps 1-9) and a resource trust-change method.
 2. Phases 9-12 per the handoff. Restore (DB spec §12 steps 1-9) lands with
    the maintenance API in Phase 8.
 

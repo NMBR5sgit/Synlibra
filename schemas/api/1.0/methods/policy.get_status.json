@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/policy.get_status.json",
+  "title": "policy.get_status",
+  "description": "Core API spec 12.1. Enrollment, active sequence, generation, last verification, freshness deadline and whether synchronization is required. Standalone installations report not_enrolled / not_applicable. Never exposes signing material. Requires policy.view.",
+  "$defs": {
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enrollment_status",
+        "organization_id",
+        "active_sequence",
+        "policy_generation",
+        "last_verified_at",
+        "freshness_deadline",
+        "verification_status",
+        "sync_required",
+        "within_offline_period"
+      ],
+      "properties": {
+        "enrollment_status": {
+          "enum": [
+            "not_enrolled",
+            "enrolled"
+          ]
+        },
+        "organization_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "active_sequence": {
+          "type": "integer"
+        },
+        "policy_generation": {
+          "type": "integer"
+        },
+        "last_verified_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "freshness_deadline": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "verification_status": {
+          "enum": [
+            "not_applicable",
+            "none",
+            "verified"
+          ]
+        },
+        "sync_required": {
+          "type": "boolean"
+        },
+        "within_offline_period": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}
