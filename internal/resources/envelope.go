@@ -70,6 +70,7 @@ type Member struct {
 type RuleInfo struct {
 	Tier, Priority int
 	Matching       any
+	UnknownContext string
 }
 
 // Document is a validated authored resource document (managed fields absent).
@@ -422,6 +423,14 @@ type Profile struct {
 	Priority      int      `json:"priority"`
 	Matching      any      `json:"matching"`
 	Triggers      []string `json:"triggers"`
+	// Evaluation declarations (MATCH §6.4, §10.3, R-17). UnknownContext is
+	// the conservative behavior when the matching condition is unknown;
+	// empty means none is declared. Conflict declarations are Core-local
+	// like the rest of the profile.
+	UnknownContext string   `json:"unknown_context,omitempty"`
+	ConflictGroup  string   `json:"conflict_group,omitempty"`
+	ConflictsWith  []string `json:"conflicts_with,omitempty"`
+	Supersedes     []string `json:"supersedes,omitempty"`
 }
 
 // Warning is a non-fatal validation finding recorded in the revision's
@@ -435,6 +444,8 @@ type Warning struct {
 const (
 	DefaultTier     = 2
 	DefaultPriority = 500
+	// MaxRelations bounds conflicts_with and supersedes.
+	MaxRelations = 64
 )
 
 // BuildProfile derives the retrieval profile. For standing rules it comes from
@@ -463,7 +474,10 @@ func buildProfile(d *Document, retrieval any, trust string) (Profile, []Warning,
 				return pr, nil, bad(rp+"."+k, "is derived from payload.rule for standing rules")
 			}
 		}
-		pr.Tier, pr.Priority, pr.Matching = d.Rule.Tier, d.Rule.Priority, d.Rule.Matching
+		if _, ok := m["unknown_context"]; ok {
+			return pr, nil, bad(rp+".unknown_context", "is derived from payload.rule.behavior for standing rules")
+		}
+		pr.Tier, pr.Priority, pr.Matching, pr.UnknownContext = d.Rule.Tier, d.Rule.Priority, d.Rule.Matching, d.Rule.UnknownContext
 	} else {
 		if t, ok := m["tier"]; ok {
 			n, err := integer(t, rp+".tier", 1, 2)
@@ -484,6 +498,43 @@ func buildProfile(d *Document, retrieval any, trust string) (Profile, []Warning,
 				return pr, nil, err
 			}
 			pr.Matching = mt
+		}
+		if _, ok := m["unknown_context"]; ok {
+			u, err := oneOf(m, "unknown_context", rp, "apply", "exclude", "require_clarification", "fail")
+			if err != nil {
+				return pr, nil, err
+			}
+			if pr.Tier == 1 && u == "exclude" {
+				return pr, nil, bad(rp+".unknown_context", "Tier 1 resources cannot be excluded on unknown context")
+			}
+			pr.UnknownContext = u
+		}
+	}
+	if _, ok := m["conflict_group"]; ok {
+		g, err := ident(m, "conflict_group", rp)
+		if err != nil {
+			return pr, nil, err
+		}
+		pr.ConflictGroup = g
+	}
+	for _, k := range []string{"conflicts_with", "supersedes"} {
+		v, ok := m[k]
+		if !ok {
+			continue
+		}
+		ids, err := stringList(v, rp+"."+k, listOpt{maxItems: MaxRelations, unique: true, item: textOpt{min: 36, max: 36}})
+		if err != nil {
+			return pr, nil, err
+		}
+		for i, id := range ids {
+			if !IsUUIDv7(id) {
+				return pr, nil, bad(fmt.Sprintf("%s.%s[%d]", rp, k, i), "must be a UUIDv7 resource identifier")
+			}
+		}
+		if k == "conflicts_with" {
+			pr.ConflictsWith = ids
+		} else {
+			pr.Supersedes = ids
 		}
 	}
 	if t, ok := m["triggers"]; ok {

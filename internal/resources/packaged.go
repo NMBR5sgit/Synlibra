@@ -345,10 +345,26 @@ func keptRetrieval(prev *storage.Revision, d *Document) (any, error) {
 	for i, t := range p.Triggers {
 		trig[i] = t
 	}
-	if d.Rule != nil {
-		return map[string]any{"triggers": trig}, nil
+	m := map[string]any{"triggers": trig}
+	if p.ConflictGroup != "" {
+		m["conflict_group"] = p.ConflictGroup
 	}
-	m := map[string]any{"tier": json.Number(fmt.Sprint(p.Tier)), "priority": json.Number(fmt.Sprint(p.Priority)), "triggers": trig}
+	for k, ids := range map[string][]string{"conflicts_with": p.ConflictsWith, "supersedes": p.Supersedes} {
+		if len(ids) > 0 {
+			a := make([]any, len(ids))
+			for i, id := range ids {
+				a[i] = id
+			}
+			m[k] = a
+		}
+	}
+	if d.Rule != nil {
+		return m, nil
+	}
+	m["tier"], m["priority"] = json.Number(fmt.Sprint(p.Tier)), json.Number(fmt.Sprint(p.Priority))
+	if p.UnknownContext != "" {
+		m["unknown_context"] = p.UnknownContext
+	}
 	if p.Matching != nil {
 		b, _ := json.Marshal(p.Matching)
 		var mt any

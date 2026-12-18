@@ -49,7 +49,7 @@
             "object",
             "null"
           ],
-          "description": "Core-local retrieval profile (R-10, R-15): tier 1|2, priority 0-1000, matching (synlibra.match 1.0.0), triggers. For standing_rule only triggers is accepted; the rest derives from payload.rule. Tier 1 needs trust locally_trusted or higher, otherwise the resource is indexed as Tier 2 with a warning."
+          "description": "Core-local retrieval profile (R-10, R-15): tier 1|2, priority 0-1000, matching (synlibra.match 1.0.0), triggers, unknown_context, conflict_group, conflicts_with, supersedes. For standing_rule only triggers and the conflict declarations are accepted; the rest derives from payload.rule. Tier 1 needs trust locally_trusted or higher, otherwise the resource is indexed as Tier 2 with a warning."
         },
         "change_reason": {
           "type": "string",

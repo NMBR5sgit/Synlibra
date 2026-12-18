@@ -84,7 +84,8 @@ internal/
   audit         hash-chained audit events, change_log, sequences
   resources     resource envelope validation, lifecycle, revisions
   dependencies  dependency graph resolution
-  rules         matching language, evaluation, Tier1/Tier2 retrieval assembly
+  rules         matching language: field registry, validation, three-valued evaluation, context, result statuses
+  evaluation    evaluation pipeline: Tier 1/Tier 2 selection, dependencies, authority/conflicts, acknowledgments, budgets (R-17)
   packages      .synpkg read/write/validate/sign/import/export
   policy        trust anchors, policy snapshots, freshness, activation
   acknowledgments requirements + evidence verification
@@ -101,7 +102,7 @@ tests/          cross-module integration, contract and regression suites
 ### Dependency direction (enforced by review + `internal/archtest`)
 
 ```
-cmd → core → api → {resources, rules, packages, policy, acknowledgments, transfers, dependencies}
+cmd → core → api → {resources, rules, evaluation, packages, policy, acknowledgments, transfers, dependencies}
                   → {authorization, audit, identity} → storage → {errs, ids, clock, canonjson}
 api → ipc (transport only, no business logic)
 agentkit → (IPC client only; never imports storage/resources/rules)

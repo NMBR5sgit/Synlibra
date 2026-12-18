@@ -101,7 +101,8 @@ func validateRule(x map[string]any, p string, d *Document) error {
 			return bad(bp+".unknown_context", "Tier 1 rules cannot be excluded on unknown context")
 		}
 	}
-	d.Rule = &RuleInfo{Tier: int(tier), Priority: int(prio), Matching: m["matching"]}
+	uc, _ := b["unknown_context"].(string)
+	d.Rule = &RuleInfo{Tier: int(tier), Priority: int(prio), Matching: m["matching"], UnknownContext: uc}
 	return nil
 }
 

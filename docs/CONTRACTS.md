@@ -37,7 +37,8 @@ become concrete files in the phase listed.
 | Signature envelope (`manifest.sig`) | `schemas/package/1.0.0/signature.schema.json` (RPS §17.3 verbatim) | RPS §10.4, §11, R-16 | Implemented (Ed25519; trust anchors via person-only CLI) |
 | Package signing key | `<data>/keys/package-signing-key.json` (owner-only; never in the DB) | R-16 | Implemented |
 | Import provenance | `resource_provenance` table (immutable), `import_jobs` | RPS §12-13, R-16 | Implemented (schema v3, `0003_packages.sql`) |
-| Matching language `synlibra.match` 1.0.0 | `internal/rules` | MATCH §4-6, R-15 | Static validation implemented (Phase 5); evaluation in Phase 7 |
+| Matching language `synlibra.match` 1.0.0 | `internal/rules` | MATCH §4-6, R-15 | Implemented: static validation (Phase 5), three-valued evaluation and context (Phase 7, R-17) |
+| Evaluation result | `internal/evaluation` (`Result`, `Ref`, `Omission`, `Conflict`, `RequirementState`, `Delivery`) | MATCH 15, R-06, R-17 | Implemented (Phase 7); exposed by `resource.retrieve`/`resource.evaluate_rules` in Phase 8 |
 
 ## Organization
 

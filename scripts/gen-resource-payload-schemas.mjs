@@ -152,7 +152,7 @@ const retrieval = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
   $id: "https://schemas.synlibra.invalid/resource/1.0.0/retrieval",
   title: "Synlibra retrieval profile",
-  description: "Core-local retrieval profile (R-10, R-15); not part of the portable envelope. For standing_rule resources only triggers is accepted. A declared Tier 1 requires trust locally_trusted or higher; otherwise the effective tier is 2.",
+  description: "Core-local retrieval profile (R-10, R-15); not part of the portable envelope. For standing_rule resources only triggers and the conflict declarations are accepted. A declared Tier 1 requires trust locally_trusted or higher; otherwise the effective tier is 2.",
   $defs: {
     match: matchDoc,
     retrieval: {
@@ -162,6 +162,10 @@ const retrieval = {
         priority: { type: "integer", minimum: 0, maximum: 1000 },
         matching: { oneOf: [ref("match"), { type: "null" }] },
         triggers: { type: "array", maxItems: 64, uniqueItems: true, items: text(1, 256) },
+        unknown_context: { enum: ["apply", "exclude", "require_clarification", "fail"], description: "Behavior when the matching condition is unknown (MATCH 6.4). Not accepted for standing_rule (derived from payload.rule.behavior). exclude is invalid at Tier 1." },
+        conflict_group: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$", description: "Selected resources sharing a conflict group conflict (MATCH 10.3, R-17)." },
+        conflicts_with: { type: "array", maxItems: 64, uniqueItems: true, items: { type: "string", minLength: 36, maxLength: 36 }, description: "Resource IDs this resource explicitly conflicts with." },
+        supersedes: { type: "array", maxItems: 64, uniqueItems: true, items: { type: "string", minLength: 36, maxLength: 36 }, description: "Resource IDs this resource supersedes; valid only at equal or higher authority with the same owner, or at strictly higher authority (R-17)." },
       },
     },
   },

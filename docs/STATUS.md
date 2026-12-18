@@ -26,7 +26,7 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 | 4 | Principals + authorization | **Complete**: single engine (`internal/authorization`), §11 decision order, registry, scopes, authority, capability, delegation, revocation, generation triggers, decision cache, audit, `permission.check`, API dispatch enforcement |
 | 5 | Resource lifecycle | **Complete**: RPS envelope + 10 payload validators, lifecycle transition table, immutable revisions with CAS, dependencies/collections with cycle checks, attachments, trust-gated retrieval profile, `synlibra.match` static validation, SemVer, idempotency, seven `resource.*` API methods + schemas (R-15) |
 | 6 | Package standard | **Complete**: `.synpkg` archive inspection (RPS 3.3 path rules and limits, ZIP-bomb safe), strict manifest + digest + inventory, Ed25519 signatures with trust anchors (person-only CLI), two-step validate/import (`copy` with identity remapping, `install_update` with confirmed expected changes), atomic commit with provenance, self-validating deterministic export, chunked content transfer, seven `content.*`/`package.*` API methods + schemas, schema v3 (R-16) |
-| 7 | Matching + rule evaluation (Tier 1 / Tier 2) | Not started |
+| 7 | Matching + rule evaluation (Tier 1 / Tier 2) | **Complete**: `synlibra.match` three-valued evaluation, verified context, status registry, evaluation pipeline (`internal/evaluation`): Tier 1 with declared unknown behavior, deterministic Tier 2, authorized transitive dependencies, authority/conflicts/supersession, acknowledgment requirements, byte budgets, integrity/validity re-checks, snapshot reads, audit (R-17). API methods in Phase 8 |
 | 8 | Complete Core API | Not started |
 | 9 | Agent integration contract | Not started |
 | 10 | Enrollment + policy sync (open protocol + Core client; MIT) | Not started (policy_state storage + anti-rollback trigger exist) |
@@ -36,8 +36,16 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 ## Latest test results
 
 `./scripts/regression.ps1` on Windows 11, Go 1.27.4, 2026-12-18:
-**164 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
-Twenty-one packages. Phase 6 added archive tests for every RPS 18 package case
+**183 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
+Twenty-two packages. Phase 7 added evaluator tests (every operator, three-valued logic, null/missing/empty,
+normalization, invalid definitions, context rejection and limits, status mappings) and engine tests on a
+real database (Tier 1 unknown behaviors, Tier 2 order, triggers, explicit IDs, exclusions, authorization
+filtering, dependency chains and limits, tampered content, validity and lifecycle, conflicts and
+supersession across authority and owners, budget overflow, acknowledgments, freshness, determinism,
+audit). Mutation checks killed all 9 mutants of the key guarantees (integrity, supersession validity,
+unknown Tier 1, overflow, authorization filter, verified-only acknowledgments, untrusted presentation,
+conflict resolution, overridden lower authority); the cross-owner supersession test was added after a
+mutant initially survived. Phase 6 added archive tests for every RPS 18 package case
 (tampering, path traversal, absolute and case-colliding paths, symlinks, ZIP bombs, limits),
 a manifest/signature schema sync test, service tests across independent Core installations
 (export and copy, install/update with confirmation, external dependencies, atomic failure,
@@ -61,6 +69,9 @@ contention → kill → check) and a kill-mid-write crash test (82 commits befor
 atomic, integrity healthy after reopen).
 
 ## Known limitations
+
+- The evaluation engine (Phase 7) is not reachable over the API until Phase 8. Acknowledgment
+  requirements come only from verified policy (Phase 10), so a standalone install has none.
 
 - Blob files are not yet reclaimed: staged attachments of failed imports, uploaded packages
   and exported archives stay on disk and are reported as `orphan_blob_files` (R-16).
@@ -100,8 +111,9 @@ atomic, integrity healthy after reopen).
 
 ## Remaining work (next)
 
-1. Phase 6: package standard (`.synpkg` import/export, manifest, signatures).
-2. Phases 7-12 per the handoff. Restore (DB spec §12 steps 1-9) lands with
+1. Phase 8: complete Core API (`resource.retrieve`, `resource.evaluate_rules`, acknowledgments,
+   policy, changes, audit, trust changes, restore, blob GC).
+2. Phases 9-12 per the handoff. Restore (DB spec §12 steps 1-9) lands with
    the maintenance API in Phase 8.
 
 ## Open product questions (needed before release, not before implementation)

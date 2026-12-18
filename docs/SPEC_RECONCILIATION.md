@@ -606,6 +606,120 @@ inconsistent. Each choice is fail-closed and covered by tests in
     with `CORE.TRANSFER.INCOMPLETE`.
   - A finished package upload must be validated within the transfer
     lifetime.
+## R-17 Matching and rule-evaluation gaps filled in Phase 7
+
+MATCH defines the semantics; it leaves the following to the implementation.
+Phase 7 builds the engine; Phase 8 exposes it as `resource.retrieve` and
+`resource.evaluate_rules`.
+
+- **Package.** `internal/evaluation` (rank 4) holds the pipeline. It cannot
+  live in `internal/rules` because `resources` imports `rules`. `rules` keeps
+  the language: `Evaluate`, `BuildContext` and the status registry
+  (`result.go`).
+- **Three-valued logic.** Kleene logic without short-circuit, so matched and
+  unknown fields are complete. A missing field is unknown. `null` is a known
+  "no value": `not_equals` is true and every other operator is false. `exists`
+  is never unknown: it is true iff the field is present and non-null. Empty
+  strings and lists are ordinary values. Text compares after NFC, plus
+  `cases.Fold` for case-insensitive fields. Identifiers compare exactly.
+  Text `contains` is a substring test. An invalid document is never partially
+  evaluated (`ok=false`).
+- **Context.** Unknown fields and caller-supplied Core- or org-verified fields
+  are rejected (`CORE.API.INVALID_REQUEST`). Limits: lists ≤256 items, 1024
+  items in total, identifiers 1–256 bytes, text ≤1024 characters, no control
+  characters, and the whole context ≤64 KiB. A direct human caller has
+  `agent_application` null and `agent_capabilities` []. Standalone has
+  `organization_id` null and `team_ids` []. An enrolled installation without
+  verified organization identity leaves both unknown, never guessed.
+- **Status registry** (R-06). Severity order: failed > blocked >
+  mandatory_context_incomplete > conflict > mandatory_context_overflow >
+  degraded > complete_with_optional_omissions > complete. Mapping to
+  retrieval statuses: complete → complete; optional omissions and degraded →
+  complete_with_warnings; blocked and conflict → blocked; everything else →
+  incomplete. Mapping to decisions: complete statuses → allow; blocked → deny,
+  or require_acknowledgment when only acknowledgments block; conflict →
+  conflict; everything else → incomplete. Only allow is permissive.
+- **Profile extensions** (Core-local, not portable). Non-rule resources get
+  `unknown_context` through the retrieval profile; standing rules get it from
+  `payload.rule.behavior.unknown_context`. `exclude` is invalid at Tier 1.
+  `conflict_group` (identifier), `conflicts_with` and `supersedes` (≤64
+  UUIDv7 each) are accepted for every type. Package copy/export keeps them.
+- **Tier 1.** Every applicable rule is included, with no ranking, and is never
+  filtered by `max_results`, `resource_types` or exclusions. When matching is
+  unknown, the declared behavior decides: `apply` includes the rule,
+  `require_clarification` gives mandatory_context_incomplete, `fail` gives
+  failed. No declared behavior gives mandatory_context_incomplete. A rule
+  outside its validity period is not in effect. An unavailable, corrupt or
+  undeliverable rule makes the set incomplete. An invalid definition fails
+  the evaluation.
+- **Tier 2.** A resource is eligible when its matching is true. If it has no
+  matching, it is eligible when every term of one of its triggers appears in
+  the optional request `query` (whole normalized terms, R-05). Explicit IDs are
+  included after the authorization, lifecycle, trust, integrity and validity
+  checks. An unreadable ID and an absent ID are reported identically
+  (`unavailable`). Exclusions omit by ID or type. Unknown matching is
+  reported with the missing fields. Order: explicit (request order); then
+  matched project, task category, framework/language, file type/environment;
+  then priority descending; then resource ID. There is no numeric score.
+- **Authority.** Authority comes from the trust level: system_trusted → core,
+  organization_trusted → organization, locally_trusted → local user,
+  verified → imported, untrusted → untrusted. Content cannot raise it. A Tier
+  1 resource below local trust is evaluated as Tier 2. Untrusted resources
+  and facts are presented as information; rules, skills and workflows of
+  trusted authority are presented as instructions.
+- **Conflicts and supersession.** Supersession is applied first. It is valid
+  iff the superseder has strictly higher authority, or equal authority and
+  the same owner. A valid supersession omits the target, also at Tier 1. An
+  invalid one keeps the target and records `invalid_supersession`. A shared
+  `conflict_group` or `conflicts_with` makes a conflict. The higher authority
+  prevails and the lower is omitted (`overridden_by_higher_authority`). Equal
+  non-untrusted authority is unresolved: status `conflict`, never decided by
+  recency, length or priority. Equal untrusted conflicts withhold the
+  untrusted content. The conflict ID is a digest of type, group and member
+  revisions.
+- **Dependencies.** The dependency walk is transitive, through the caller's
+  authorization (`Resolve`), local only, and memoized per revision. It is
+  bounded at 1000 nodes and depth 32, with cycle detection as a safeguard
+  (writes already reject cycles). Dependencies keep their own authority. Tier
+  1 always delivers dependencies; a failed required dependency leaves the rule
+  undeliverable and the set incomplete. A Tier 2 resource with a failed
+  required dependency is omitted. A missing optional dependency is only
+  reported. Dependencies are delivered before their dependents.
+- **Lifecycle, validity, integrity.** Only active and deprecated resources are
+  used. Fact `validity.effective_from/until` is checked against Core time; an
+  unreadable time is invalid. sha256(content) must equal the stored hash, and
+  the stored profile and document must parse; otherwise the resource is
+  corrupt.
+- **Budget.** The unit is bytes of the canonical (JCS) document. Mandatory
+  content is measured first, including dependencies, and is never truncated.
+  More than the budget or more than 1000 mandatory resources gives
+  mandatory_context_overflow, with the required bytes and inventory, and
+  nothing optional is delivered. Tier 2 then uses the remainder in order and
+  stops at the first resource that does not fit. Delivery statuses are
+  `content_included`, `reference_only` and `not_delivered`;
+  `enforcement_verified` is always false.
+- **Enforcement.** Enforcement comes from the agent capability level: 1
+  advisory, 2 lifecycle, 3 execution. A direct human caller is advisory.
+  Advisory hosts get `enforcement_not_guaranteed` and enforcement is never
+  claimed for them.
+- **Acknowledgments.** Requirements come from a `RequirementSource`. A
+  standalone installation has none; Phase 10 supplies verified-policy
+  requirements. Acknowledgments are read from the append-only table by the
+  human principal only, so an agent cannot acknowledge for a person. States:
+  required, acknowledged_unverified, acknowledgment_rejected, revision_changed,
+  verified, expired, rescinded, exception_applies. Non-overridable
+  requirements admit no exception. Any blocking requirement gives `blocked`.
+- **Snapshot, cache, audit.** Each evaluation reads one `ReadTx` snapshot and
+  reports its change sequence. There is no result cache, so the next
+  evaluation sees every committed change. Statuses other than complete and
+  optional omissions are audited afterwards in a separate transaction, with
+  resource IDs and reason codes but never context values. An audit failure
+  turns the result into failed. A deadline gives `CORE.API.TIMEOUT` (default
+  10 s), never a permissive result.
+- **Limits.** 10000 candidates (beyond that the evaluation fails with
+  `candidate_limit_exceeded`), at most 1000 results (default 100), a query of
+  at most 4096 characters.
+
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a

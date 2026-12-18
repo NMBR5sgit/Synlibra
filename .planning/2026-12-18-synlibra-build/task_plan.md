@@ -29,9 +29,9 @@ Phase 6: package standard (.synpkg)
 ### Phase 6: Package standard (.synpkg)
 - **Status:** complete
 ### Phase 7: Matching + rule evaluation
-- **Status:** in_progress
+- **Status:** complete
 ### Phase 8: Complete Core API
-- **Status:** pending
+- **Status:** in_progress
 ### Phase 9: Agent integration common contract
 - **Status:** pending
 ### Phase 10: Dashboard enrollment + policy sync (Core side + reference test server)

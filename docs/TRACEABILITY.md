@@ -115,6 +115,24 @@ Requirement → spec source → implementation → verifying tests. Status value
 | PK-9 | Provenance of every imported revision (original IDs, package, digest, signature result, trust decision, importer) | RPS 13, R-16 | `resource_provenance`, `InsertProvenance` | `TestExportAndCopyIntoAnotherInstallation`, `TestUpgradeV2ToV3Packages` | Done |
 | PK-10 | Export authorizes every resource and dependency, includes required dependencies and attachments, is deterministic and self-validated | RPS 14, API 16.3, R-16 | `Service.Export`, `collect`, `verifyExport`, `WriteArchive` | `TestExportAndCopyIntoAnotherInstallation`, `TestExportRequiresAccessAndAttachments`, `TestValidUnsignedPackage` | Done |
 | PK-11 | Content transfer: chunk geometry, idempotent duplicates, ownership, digest and type at finish, cancellation, expiry, lost storage | API 13, R-16 | `internal/transfers`, `content.*` methods | `transfers_test.go`, `TestPackageMethodsEndToEnd` | Done |
+
+## Matching and rule evaluation (Phase 7)
+
+| ID | Requirement | Spec | Implementation | Tests | Status |
+|---|---|---|---|---|---|
+| EV-1 | Three-valued logic, null/missing/empty semantics, normalization, no partial evaluation of invalid documents | MATCH 5-6, 21.1, R-17 | `rules.Evaluate` | `TestFieldOperators`, `TestThreeValuedLogic`, `TestInvalidDefinitionNeverPartiallyEvaluated` | Done |
+| EV-2 | Context: verified fields from Core only, unknown fields rejected, limits, standalone/direct-caller values | MATCH 4, 21.2, R-17 | `rules.BuildContext`, `Engine.evaluate` stage 3 | `TestBuildContext`, `TestContextRequestRejections` | Done |
+| EV-3 | Status severity, retrieval statuses and decisions; only allow is permissive | MATCH 15, R-06, R-17 | `rules/result.go` | `TestStatusMappings` | Done |
+| EV-4 | Tier 1: every applicable rule, never ranked or filtered; declared unknown-context behavior | MATCH 6.4, 8, 21.3 | `selectMandatory` | `TestTier1Selection`, `TestTier1UnknownBehaviors` | Done |
+| EV-5 | Tier 2: matching, triggers, explicit IDs, exclusions, type filter, result limit, deterministic order | MATCH 9, R-05, R-17 | `selectConditional`, `sortConditional` | `TestTier2SelectionAndOrder` | Done |
+| EV-6 | Authorization filters candidates silently; unreadable and absent IDs indistinguishable; no discovery permission is an error | MATCH 7.3, 20 | `Engine.evaluate` stages 1-4 | `TestAuthorizationFiltersCandidates` | Done |
+| EV-7 | Dependencies: transitive, authorized, bounded, required vs optional, Tier 1 always delivered | MATCH 11, R-17 | `walker`, `resolveDependencies` | `TestDependencies`, `TestDependencyLimits` | Done |
+| EV-8 | Integrity, lifecycle and validity re-checked on every evaluation | MATCH 7.4-7.6, 16.4 | `Engine.load`, `withinValidity` | `TestIntegrityFailure`, `TestValidityAndLifecycle` | Done |
+| EV-9 | Authority from trust; declared conflicts resolved by authority, equal authority unresolved; supersession validity; untrusted is information only | MATCH 10, R-17 | `applyConflicts`, `resolveConflict`, `presentation` | `TestConflictsAndSupersession`, `TestMandatoryConflictTier1` | Done |
+| EV-10 | Budget: mandatory never truncated, explicit overflow with capacity, optional remainder in order | MATCH 13 | `applyBudget` | `TestBudget` | Done |
+| EV-11 | Acknowledgments: human-only, verified-only, revision-bound, expiry, exceptions, enforcement limitation reported | MATCH 12 | `EvaluateAcknowledgment`, `evaluateRequirements`, `storage.InsertAcknowledgment` | `TestAcknowledgments` | Done |
+| EV-12 | One snapshot, no cache, fresh state for every agent, deterministic results, non-complete outcomes audited without context values | MATCH 16, 19 | `Engine.Evaluate`, `record` | `TestFreshnessDeterminismAudit` | Done |
+
 ## Core process and security
 
 | ID | Requirement | Source | Implementation | Tests | Status |

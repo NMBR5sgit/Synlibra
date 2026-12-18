@@ -23,7 +23,7 @@ var rank = map[string]int{
 	"internal/config":  1,
 	"internal/storage": 2, "internal/storage/blobs": 2,
 	"internal/identity": 3, "internal/authorization": 3, "internal/audit": 3,
-	"internal/resources": 4, "internal/dependencies": 4, "internal/rules": 4, "internal/packages": 4,
+	"internal/resources": 4, "internal/dependencies": 4, "internal/rules": 4, "internal/packages": 4, "internal/evaluation": 4,
 	"internal/policy": 4, "internal/acknowledgments": 4, "internal/transfers": 4, "internal/ipc": 4,
 	"internal/api": 5, "internal/sync": 5,
 	"internal/core": 6,
