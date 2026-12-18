@@ -223,6 +223,7 @@ Dashboard spec (§3, §24) and do not change any semantics.
     running the container. Dashboard §3.2 requires customer-controlled
     backup, keys, upgrades and recovery; those must be safe automatic
     defaults, not manual setup.
+- **Repositories.** Synlibra: https://github.com/NMBR5sgit/Synlibra (public, MIT). Synlibra Compliance Engine: https://github.com/NMBR5sgit/Synlibra-Compliance-Engine (private).
 - **Its code does not live in this repository.** The paid server
   (Phases 11-12 dashboard side) is kept out of the MIT repo. This repo carries
   only the open protocol: enrollment, signed policy bundles, sync, audit
