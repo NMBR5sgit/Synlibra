@@ -100,6 +100,21 @@ Requirement → spec source → implementation → verifying tests. Status value
 | RS-10 | Idempotent mutations: same-transaction record, replay returns the original outcome, changed params conflict | API 17 | `Server.mutate`, `storage/idempotency.go` | `TestIdempotencyRecords`, `TestResourceMethodsEndToEnd` | Done |
 | RS-11 | `synlibra.match` static validation and limits; SemVer 2.0.0 and constraints | MATCH 4-5, R-15 | `internal/rules`, `internal/semver` | `rules_test.go`, `semver_test.go` | Done (evaluation in Phase 7) |
 
+## Packages and transfers (Phase 6)
+
+| ID | Requirement | Spec | Implementation | Tests | Status |
+|---|---|---|---|---|---|
+| PK-1 | Archive inspection: RPS 3.3 path rules (NFC, case-fold collisions, traversal, absolute, symlinks, encryption, compression) and limits enforced while streaming | RPS 3, 12 phase 1, R-16 | `packages.Inspect`, `CheckPath`, `readLimited` | `TestArchivePathRules`, `TestZipBombAndLimits` | Done |
+| PK-2 | Strict closed manifest, format/compatibility checks, digest over JCS without `manifest_digest`, complete inventory and file integrity | RPS 10, 17.2 | `ParseManifest`, `Digest`, `CheckInventory` | `TestValidUnsignedPackage`, `TestTamperedPackagesAreRejected`, `TestSchemasMatchValidator` | Done |
+| PK-3 | Packaged documents validated like authored ones; identity matches inventory; attachments resolve to inventoried files; internal cycles rejected | RPS 12 phases 2-3, R-16 | `Validator.ParsePackaged`, `Service.inspect`, `topoOrder` | `TestPackagedDocumentChecks` | Done |
+| PK-4 | Ed25519 signatures; outcomes unsigned / unknown_key / valid_untrusted / trusted / invalid / revoked / expired; trust from anchors only, publisher- and org-bound | RPS 10.4, 11, R-16 | `ParseEnvelope`, `EvaluateTrust`, `Signer` | `TestSignedPackages` | Done |
+| PK-5 | Agents cannot establish trust or sign; anchors and signing key only via person-only CLI | RPS 11.1, API 16.3, R-16 | `cmd/synlibra-core/trust.go`, `AddLocalAnchor`, `RevokeLocalAnchor`, `CreateSigner` | `TestTrustAndSigningKeyCommands`, `TestSignedPackages` | Done |
+| PK-6 | Two-step import: validate without changes; re-validate at commit; bound to principal+agent; expires; single use; exact expected changes | API 16.1-16.2, RPS 4.4, R-16 | `Service.Validate`, `Prepare`, `Commit` | `TestInstallUpdate`, `TestImportAuthorization`, `TestPackageMethodsEndToEnd` | Done |
+| PK-7 | `copy` remaps identities and internal references; external references preserved; no permission inheritance; untrusted unless signed by a trusted key | RPS 4.4, 13, R-16 | `resources.Remap`, `Service.Commit`, `resources.Service.Import` | `TestExportAndCopyIntoAnotherInstallation`, `TestExternalDependencyPreserved`, `TestImportAuthorization` | Done |
+| PK-8 | Atomic import: failure leaves no partial resources; failed activation keeps the prior revision | RPS 12 phase 6, 13 | `Service.Commit` (one transaction), `CheckActivation` | `TestFailedImportLeavesNoPartialResources`, `TestFailedActivationPreservesPriorRevision`, `TestExternalDependencyPreserved` | Done |
+| PK-9 | Provenance of every imported revision (original IDs, package, digest, signature result, trust decision, importer) | RPS 13, R-16 | `resource_provenance`, `InsertProvenance` | `TestExportAndCopyIntoAnotherInstallation`, `TestUpgradeV2ToV3Packages` | Done |
+| PK-10 | Export authorizes every resource and dependency, includes required dependencies and attachments, is deterministic and self-validated | RPS 14, API 16.3, R-16 | `Service.Export`, `collect`, `verifyExport`, `WriteArchive` | `TestExportAndCopyIntoAnotherInstallation`, `TestExportRequiresAccessAndAttachments`, `TestValidUnsignedPackage` | Done |
+| PK-11 | Content transfer: chunk geometry, idempotent duplicates, ownership, digest and type at finish, cancellation, expiry, lost storage | API 13, R-16 | `internal/transfers`, `content.*` methods | `transfers_test.go`, `TestPackageMethodsEndToEnd` | Done |
 ## Core process and security
 
 | ID | Requirement | Source | Implementation | Tests | Status |

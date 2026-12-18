@@ -284,3 +284,17 @@ func SatisfiesString(version, constraint string) bool {
 	}
 	return c.Satisfies(v)
 }
+
+// CompareStrings compares two version strings; ok is false if either is not
+// a valid SemVer 2.0.0 version.
+func CompareStrings(a, b string) (cmp int, ok bool) {
+	va, err := Parse(a)
+	if err != nil {
+		return 0, false
+	}
+	vb, err := Parse(b)
+	if err != nil {
+		return 0, false
+	}
+	return Compare(va, vb), true
+}

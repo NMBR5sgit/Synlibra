@@ -55,6 +55,11 @@ type Attachment struct {
 	Required                bool
 }
 
+// Path is the attachment's content-addressed archive path (RPS §9).
+func (a Attachment) Path() string {
+	return "blobs/sha256/" + a.SHA256[:2] + "/" + a.SHA256[2:4] + "/" + a.SHA256
+}
+
 // Member is a static collection member.
 type Member struct {
 	ResourceID string
@@ -99,6 +104,9 @@ func NewValidator(coreFeatures []string) *Validator {
 	}
 	return &Validator{features: f}
 }
+
+// Supports reports whether a feature identifier may be required.
+func (v *Validator) Supports(feature string) bool { return v.features[feature] }
 
 // Parse validates an authored document tree (decoded by the strict decoder)
 // and returns it with its canonical form. Validation errors are wire errors

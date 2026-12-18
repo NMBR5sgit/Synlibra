@@ -19,6 +19,9 @@ const (
 	TimeoutHealth    = 2 * time.Second
 	TimeoutRetrieval = 5 * time.Second
 	TimeoutMutation  = 10 * time.Second
+	// TimeoutPackage covers package validation, import, export and transfer
+	// finishing (API §18: package validation 60 s).
+	TimeoutPackage = 60 * time.Second
 )
 
 type helloParams struct {

@@ -17,6 +17,7 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/config"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/packages"
 	"github.com/NMBR5sgit/Synlibra/internal/platform"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
 	"github.com/NMBR5sgit/Synlibra/internal/storage/blobs"
@@ -41,8 +42,10 @@ type Instance struct {
 	Log    *slog.Logger
 	// Authz is the single authorization engine shared by every entry point.
 	Authz *authorization.Engine
-	audit *denialAuditor
-	lock  *platform.Lock
+	// Signer is the local package signing key (nil if none was created).
+	Signer *packages.Signer
+	audit  *denialAuditor
+	lock   *platform.Lock
 }
 
 // RequiredSettings are the bootstrap singletons that must exist (DB spec §13).
@@ -53,6 +56,10 @@ var RequiredSettings = []string{
 
 // DBPath returns the database file path for a data directory.
 func DBPath(dataDir string) string { return filepath.Join(dataDir, "core.db") }
+
+// KeysDir returns the owner-only directory holding the local package
+// signing key.
+func KeysDir(dataDir string) string { return filepath.Join(dataDir, "keys") }
 
 // OpenOptions control Open.
 type OpenOptions struct {
@@ -123,6 +130,11 @@ func Open(ctx context.Context, cfg config.Config, o OpenOptions) (*Instance, err
 		return nil, err
 	}
 	inst.Health = rep
+	if inst.Signer, err = packages.LoadSigner(KeysDir(cfg.DataDir)); err != nil {
+		// Signing is optional; a broken key file disables it visibly.
+		o.Log.Error("package signing key unusable; signing disabled", "error", err)
+		inst.Signer = nil
+	}
 	if rep.State != storage.HealthOK {
 		// Named degraded/recovery state; never continue silently (§13).
 		o.Log.Warn("core integrity problems", "state", rep.State, "problems", len(rep.Problems), "audit_first_bad_sequence", rep.AuditFirstBadSeq)

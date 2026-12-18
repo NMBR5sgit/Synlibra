@@ -25,7 +25,7 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 | 3 | IPC + API foundation | **Complete**: pipe/socket with OS peer auth, framing, SCP 1.0 envelope, `system.hello`/`health`/`capabilities`, schemas |
 | 4 | Principals + authorization | **Complete**: single engine (`internal/authorization`), §11 decision order, registry, scopes, authority, capability, delegation, revocation, generation triggers, decision cache, audit, `permission.check`, API dispatch enforcement |
 | 5 | Resource lifecycle | **Complete**: RPS envelope + 10 payload validators, lifecycle transition table, immutable revisions with CAS, dependencies/collections with cycle checks, attachments, trust-gated retrieval profile, `synlibra.match` static validation, SemVer, idempotency, seven `resource.*` API methods + schemas (R-15) |
-| 6 | Package standard | Not started |
+| 6 | Package standard | **Complete**: `.synpkg` archive inspection (RPS 3.3 path rules and limits, ZIP-bomb safe), strict manifest + digest + inventory, Ed25519 signatures with trust anchors (person-only CLI), two-step validate/import (`copy` with identity remapping, `install_update` with confirmed expected changes), atomic commit with provenance, self-validating deterministic export, chunked content transfer, seven `content.*`/`package.*` API methods + schemas, schema v3 (R-16) |
 | 7 | Matching + rule evaluation (Tier 1 / Tier 2) | Not started |
 | 8 | Complete Core API | Not started |
 | 9 | Agent integration contract | Not started |
@@ -36,8 +36,16 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 ## Latest test results
 
 `./scripts/regression.ps1` on Windows 11, Go 1.27.4, 2026-12-18:
-**142 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
-Nineteen packages. Phase 5 added validation tests for every payload type and
+**164 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
+Twenty-one packages. Phase 6 added archive tests for every RPS 18 package case
+(tampering, path traversal, absolute and case-colliding paths, symlinks, ZIP bombs, limits),
+a manifest/signature schema sync test, service tests across independent Core installations
+(export and copy, install/update with confirmation, external dependencies, atomic failure,
+preserved prior revision, every signature outcome, authorization), transfer tests (geometry,
+duplicates, ownership, digest, expiry, lost storage), an API end-to-end package round trip
+over the real pipe with idempotent replay, and CLI trust/signing-key tests. Mutation checks
+confirmed the copy remapping and activation-invariant tests fail when the code is broken.
+Phase 5 added validation tests for every payload type and
 rejection rule, service tests against a real SQLite database and the real
 authorization engine (lifecycle table, conflicts, agent trust, dependencies,
 cycles, list pagination), a schema-to-validator sync test, and end-to-end API
@@ -53,6 +61,9 @@ contention → kill → check) and a kill-mid-write crash test (82 commits befor
 atomic, integrity healthy after reopen).
 
 ## Known limitations
+
+- Blob files are not yet reclaimed: staged attachments of failed imports, uploaded packages
+  and exported archives stay on disk and are reported as `orphan_blob_files` (R-16).
 
 - Unix socket tests (`TestSocketPermissions`, `TestSocketRefusesUnsafePaths`, SO_PEERCRED)
   compile and vet locally but only execute in Linux/macOS CI.

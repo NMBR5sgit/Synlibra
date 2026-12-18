@@ -1,0 +1,294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/content.cancel_transfer.json",
+  "title": "content.cancel_transfer",
+  "description": "Core API spec 13.4. Cancels an open transfer owned by the caller and discards partial content.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "publisher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    },
+    "package_info": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "version",
+        "created_at",
+        "publisher",
+        "minimum_core_version",
+        "required_features"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "description": "UTC RFC 3339 timestamp with milliseconds."
+        },
+        "publisher": {
+          "$ref": "#/$defs/publisher"
+        },
+        "minimum_core_version": {
+          "type": "string"
+        },
+        "required_features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "trust": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result",
+        "key_id",
+        "trust_level",
+        "anchor_id"
+      ],
+      "properties": {
+        "result": {
+          "enum": [
+            "unsigned",
+            "unknown_key",
+            "valid_untrusted",
+            "trusted"
+          ],
+          "description": "RPS 11.1 outcome. invalid, revoked and expired signatures are rejected with CORE.PACKAGE.UNTRUSTED instead. unknown_key (R-16): the key is not registered locally; treated as unsigned."
+        },
+        "key_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trust_level": {
+          "enum": [
+            "untrusted",
+            "locally_trusted",
+            "organization_trusted"
+          ],
+          "description": "Trust level the imported resources receive."
+        },
+        "anchor_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "expected_revision_id"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "expected_revision_id": {
+          "type": "string",
+          "description": "Current local revision the update replaces (empty for external dependencies in export results)."
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "original_resource_id",
+        "original_revision_id",
+        "original_revision_sequence",
+        "resource_type",
+        "name",
+        "version",
+        "local_resource_id",
+        "change",
+        "expected_revision_id",
+        "required_permissions"
+      ],
+      "properties": {
+        "original_resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "original_revision_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "original_revision_sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "resource_type": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "local_resource_id": {
+          "$ref": "#/$defs/uuid",
+          "description": "Proposed local identity: the original for install_update, a new identifier for copy."
+        },
+        "change": {
+          "enum": [
+            "create",
+            "update"
+          ]
+        },
+        "expected_revision_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "required_permissions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "target_resource_id",
+        "required",
+        "internal",
+        "status"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "target_resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "internal": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "description": "internal, or the resource.resolve_dependencies status of an external target."
+        }
+      }
+    },
+    "resource_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "revision_id",
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "path": {
+          "type": "string"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transfer_id"
+      ],
+      "properties": {
+        "transfer_id": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transfer_id",
+        "status",
+        "sha256",
+        "content_size"
+      ],
+      "properties": {
+        "transfer_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "status": {
+          "enum": [
+            "finished",
+            "cancelled"
+          ]
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "content_size": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

@@ -27,9 +27,9 @@ Phase 6: package standard (.synpkg)
 ### Phase 5: Resource lifecycle
 - **Status:** complete
 ### Phase 6: Package standard (.synpkg)
-- **Status:** in_progress
+- **Status:** complete
 ### Phase 7: Matching + rule evaluation
-- **Status:** pending
+- **Status:** in_progress
 ### Phase 8: Complete Core API
 - **Status:** pending
 ### Phase 9: Agent integration common contract

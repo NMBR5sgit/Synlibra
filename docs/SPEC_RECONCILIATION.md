@@ -474,6 +474,138 @@ choice is fail-closed and covered by tests in `internal/resources`,
   - Records are kept for 24 h, and expired ones are purged in batches of 100
     on write.
 
+## R-16 Package and content-transfer gaps filled in Phase 6
+
+RPS §3 and §10-14 and API §13 and §16 leave these points open or
+inconsistent. Each choice is fail-closed and covered by tests in
+`internal/packages`, `internal/transfers`, `internal/api` and
+`cmd/synlibra-core`.
+
+- **Packaged resource documents.**
+  - `resources/<id>/resource.json` carries the full RPS envelope, including
+    the managed `id`, `revision_id`, `revision_sequence`, `created_at` and
+    `updated_at`.
+  - The importer validates the managed fields, strips them, and validates
+    the rest exactly like an authored document (R-15).
+  - The resource and revision IDs must equal the manifest inventory entry.
+- **Retrieval profiles are not portable.**
+  - A newly created resource gets the default profile.
+  - An install/update of an existing resource keeps its local profile.
+- **Import operations (RPS §4.4).**
+  - `copy` gives every packaged resource a new ID. Internal references are
+    remapped: dependencies, pinned revisions, static collection members and
+    workflow step `resource_id`s. External references keep their IDs.
+  - `install_update` keeps resource IDs. It creates missing resources and
+    adds a new revision to existing ones. The type must match, and the
+    caller needs `resource.revise` on each existing resource.
+  - An ID owned by someone the importer cannot read is
+    `CORE.RESOURCE.IDENTITY_CONFLICT`. It is neither updated nor revealed.
+  - Local revision IDs are always new. Pinned internal revisions are
+    remapped to them. The original resource ID, revision ID and sequence
+    are kept in immutable `resource_provenance` rows.
+- **Lifecycle on import.**
+  - Imported resources are drafts.
+  - `package.validate` takes `activate: true` to activate newly created
+    resources in dependency order. This needs `resource.activate` and
+    resolvable required dependencies.
+  - Updated resources keep their state. An updated active resource must
+    still meet the activation invariant after all items are written,
+    otherwise the import fails and the prior revision stays current.
+  - Any failure rolls back the whole import.
+- **Two-step import (API §16).**
+  - `package.validate` runs every check without changing resources. It
+    records a validated import bound to the principal and agent instance,
+    which expires after one hour. Extra parameters: `scope` (default
+    `personal`), `activate`, `require_trusted`.
+  - `package.import` re-validates the stored package and re-evaluates
+    trust. A key revoked since validation fails the import.
+  - `expected_changes` must list exactly the updates the import would make
+    now, each with the current revision. An empty list confirms "no
+    updates". Anything else is `CORE.PACKAGE.INVALID` with check
+    `expected_changes` and the correct list in the details.
+  - A validated import commits once. Retries use `idempotency_key`.
+  - Attachment blobs are staged before the database transaction.
+  - Open gap: Phase 6 does not reclaim blob files. Staged blobs of
+    failed imports, uploaded packages and exported archives stay on disk.
+    The integrity check reports unreferenced files as `orphan_blob_files`.
+    Reclamation is left to the maintenance work of a later phase.
+- **Signatures and trust (RPS §11).**
+  - The outcomes are the RPS §11.1 set plus `unknown_key`: the key ID is not
+    registered locally. Like `unsigned`, it gives no trust and does not
+    block import.
+  - `invalid`, `revoked` and `expired` reject the package with
+    `CORE.PACKAGE.UNTRUSTED`.
+  - A malformed envelope, or one whose `manifest_digest` differs from the
+    manifest, is `CORE.PACKAGE.INVALID` (check `signature`).
+  - Trust needs an active anchor whose window contains now. If the anchor
+    is bound to a publisher, it must match the manifest publisher.
+    Organizational anchors apply only to the verified enrolled
+    organization. Organization policy keys never sign packages.
+  - Trust levels: a local anchor gives `locally_trusted`, an organization
+    anchor gives `organization_trusted`, anything else gives `untrusted`.
+    Trust comes from the signer, never from the importer.
+  - Agents can never create trust. Anchors and the signing key are managed
+    only by person-only CLI commands (`signing-key-create`,
+    `signing-key-show`, `trust-add`, `trust-revoke`, `trust-list`). These
+    take the data-directory lock, so Core must be stopped.
+  - Revocation is final.
+  - The signing key is stored in `<data>/keys/package-signing-key.json`
+    (owner-only), never in the database, so backups and exports do not
+    carry it. Creating it also registers its public key as a local anchor.
+  - `package.export` with `sign: true` is refused for agents (API §16.3).
+- **Export (RPS §14).**
+  - Requires `resource.read` and `resource.export` on every exported
+    resource, including pulled-in dependencies.
+  - `include_required_dependencies` pulls in required dependencies and
+    required static members transitively. Without it they are listed in
+    `external_dependencies`.
+  - Every attachment must be available, otherwise `CORE.BLOB.MISSING`.
+  - Manifest defaults: name `Synlibra export`, version `1.0.0`, publisher
+    `synlibra.local` / `Local Synlibra export`. When signing, the publisher
+    is the signing key's publisher. `minimum_core_version` is the highest
+    among the resources; `required_features` is their union.
+  - The archive is deterministic (sorted entries, fixed timestamps).
+  - The finished archive is reopened and validated (including the
+    signature) before it is stored as a blob and offered through a
+    download transfer.
+- **Archive validation (RPS §3.3).**
+  - Limits are the RPS defaults: 512 MiB compressed, 1 GiB total, 256 MiB
+    per file, 10,000 files, 2,000 resources, 512-byte paths, 8 MiB JSON,
+    depth 64.
+  - Paths must be NFC. Collisions after case-folding are rejected.
+    Directory entries are allowed but path-checked, and must not shadow a
+    file.
+  - Symlinks, non-regular files and encrypted entries are rejected. Only
+    Store and Deflate compression are accepted.
+  - Real decompressed sizes are enforced while streaming, so headers that
+    understate sizes (ZIP bombs) fail.
+  - Attachment files must sit at their content address. Every resource
+    document must have role `resource` at `resources/<id>/resource.json`.
+  - `created_at` must be a UTC RFC 3339 timestamp, which is stricter than
+    the schema's `date-time`.
+  - Validation reports name the failed check in `details.check`.
+- **Content transfer (API §13).**
+  - Upload purposes:
+    - `attachment`: `resource.create` on the user's scope, at most
+      256 MiB.
+    - `package`: `resource.import`, at most 512 MiB, media type
+      `application/zip` or `application/vnd.synlibra.package+zip`. The
+      content is ZIP-magic-checked at finish.
+  - The spec example purpose `resource_revision` is not accepted. Resource
+    documents travel inline (8 MiB JSON limit).
+  - Only Core creates downloads (`package.export`). Clients reading a
+    download omit `data_base64`.
+  - Chunks are 256 KiB except the last, with offset = index × 262144, sent
+    in order. Re-sending a received chunk with identical bytes is a no-op;
+    different bytes are rejected.
+  - Uploads are owned by the principal, agent instance and connection.
+    Downloads and cancellation check only principal and agent. Other
+    callers get `CORE.TRANSFER.NOT_FOUND`.
+  - Transfers live 15 minutes and do not survive a Core restart: startup
+    clears the temp directory, and a lost part file fails the transfer
+    with `CORE.TRANSFER.INCOMPLETE`.
+  - A finished package upload must be validated within the transfer
+    lifetime.
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a

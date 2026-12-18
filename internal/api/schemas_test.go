@@ -15,7 +15,9 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/authorization"
 	"github.com/NMBR5sgit/Synlibra/internal/canonjson"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/packages"
 	"github.com/NMBR5sgit/Synlibra/internal/resources"
+	"github.com/NMBR5sgit/Synlibra/internal/transfers"
 )
 
 var update = flag.Bool("update", false, "regenerate generated schema files")
@@ -104,6 +106,13 @@ func TestMethodSchemasMatchImplementation(t *testing.T) {
 		{"api/1.0/methods/resource.get_revision.json", resources.RevisionResult{}, resourceGetRevisionParams{}, true},
 		{"api/1.0/methods/resource.list.json", resources.ListResult{}, resourceListParams{}, true},
 		{"api/1.0/methods/resource.resolve_dependencies.json", resources.ResolveResult{}, resourceResolveParams{}, true},
+		{"api/1.0/methods/content.begin_transfer.json", transfers.BeginResult{}, beginTransferParams{}, true},
+		{"api/1.0/methods/content.transfer_chunk.json", transfers.ChunkResult{}, chunkParams{}, true},
+		{"api/1.0/methods/content.finish_transfer.json", transfers.FinishResult{}, transferIDParams{}, true},
+		{"api/1.0/methods/content.cancel_transfer.json", transfers.FinishResult{}, transferIDParams{}, true},
+		{"api/1.0/methods/package.validate.json", packages.Report{}, packageValidateParams{}, true},
+		{"api/1.0/methods/package.import.json", packages.ImportResult{}, packageImportParams{}, true},
+		{"api/1.0/methods/package.export.json", packages.ExportResult{}, packageExportParams{}, true},
 	}
 	for _, c := range cases {
 		defs := loadSchema(t, c.file)["$defs"].(map[string]any)

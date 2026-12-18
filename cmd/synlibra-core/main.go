@@ -7,6 +7,11 @@
 //	synlibra-core serve   [-config file]
 //	synlibra-core backup  -dir D
 //	synlibra-core verify-backup -dir D
+//	synlibra-core signing-key-create -key-id K -publisher-id P -publisher-name N
+//	synlibra-core signing-key-show
+//	synlibra-core trust-add -key-id K -public-key B64 [-publisher-id P] [-valid-until T]
+//	synlibra-core trust-revoke -key-id K
+//	synlibra-core trust-list
 package main
 
 import (
@@ -39,6 +44,15 @@ commands:
   serve     run the Core service until interrupted
   backup -dir D         write a verified consistent backup (DB + blobs) to new dir D
   verify-backup -dir D  verify a backup without modifying it
+  signing-key-create -key-id K -publisher-id P -publisher-name N
+                        create the local package signing key (and trust it)
+  signing-key-show      print the signing key's public key for distribution
+  trust-add -key-id K -public-key B64 [-publisher-id P] [-valid-until T]
+                        trust a publisher's Ed25519 package signing key
+  trust-revoke -key-id K  revoke local trust in a key (final)
+  trust-list            list trust anchors
+
+Trust and signing commands are for the person only and need Core stopped.
 `
 
 func main() {
@@ -57,6 +71,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	dataDir := fs.String("data-dir", "", "override data_dir")
 	target := fs.String("dir", "", "backup directory (backup: must not exist)")
 	endpoint := fs.String("endpoint", "", "override the IPC endpoint")
+	keyID := fs.String("key-id", "", "signing key identifier")
+	pubKey := fs.String("public-key", "", "base64 Ed25519 public key (trust-add)")
+	publisherID := fs.String("publisher-id", "", "package publisher identifier")
+	publisherName := fs.String("publisher-name", "", "package publisher display name")
+	validUntil := fs.String("valid-until", "", "UTC RFC 3339 end of trust (trust-add)")
 	if err := fs.Parse(rest); err != nil {
 		return 2
 	}
@@ -145,6 +164,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		log.Info("core stopped")
 		return 0
+	case "signing-key-create", "signing-key-show", "trust-add", "trust-revoke", "trust-list":
+		return trustCommand(ctx, cmd, cfg, log, stdout, stderr, trustFlags{keyID: *keyID, publicKey: *pubKey,
+			publisherID: *publisherID, publisherName: *publisherName, validUntil: *validUntil})
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n%s", cmd, usage)
 		return 2

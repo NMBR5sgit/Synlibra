@@ -19,9 +19,11 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
 	"github.com/NMBR5sgit/Synlibra/internal/ipc"
+	"github.com/NMBR5sgit/Synlibra/internal/packages"
 	"github.com/NMBR5sgit/Synlibra/internal/resources"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
 	"github.com/NMBR5sgit/Synlibra/internal/storage/blobs"
+	"github.com/NMBR5sgit/Synlibra/internal/transfers"
 )
 
 // Limits are the negotiated maxima advertised in system.hello (§3.3, §13).
@@ -60,6 +62,8 @@ type Deps struct {
 	ResourceTypes    []string
 	MatchingVersions []string
 	PackageFormats   []string
+	// Signer is the local package signing key (nil: signing unavailable).
+	Signer *packages.Signer
 }
 
 // Session is per-connection state. Identity comes only from the transport.
@@ -121,6 +125,10 @@ type Server struct {
 	log       *slog.Logger
 	resources *resources.Service
 	resOnce   sync.Once
+	transfers *transfers.Service
+	xferOnce  sync.Once
+	packages  *packages.Service
+	pkgOnce   sync.Once
 
 	mu     sync.Mutex
 	conns  map[*ipc.Conn]struct{}
@@ -142,6 +150,7 @@ func NewServer(d Deps) *Server {
 	s.registerSystem()
 	s.registerPermission()
 	s.registerResource()
+	s.registerPackage()
 	return s
 }
 

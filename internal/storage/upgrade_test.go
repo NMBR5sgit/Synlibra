@@ -4,12 +4,14 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
 )
 
-// A real schema-v1 database (as created by Phase 0-3 builds) upgrades to v2:
+// A real schema-v1 database (as created by Phase 0-3 builds) upgrades to the
+// latest version:
 // a pre-upgrade backup is taken, existing data survives, and the
 // authorization-generation triggers are live afterwards.
 func TestUpgradeV1ToV2AuthzTriggers(t *testing.T) {
@@ -43,7 +45,7 @@ func TestUpgradeV1ToV2AuthzTriggers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if v, _ := d.SchemaVersion(ctx); v != 2 {
+	if v, _ := d.SchemaVersion(ctx); v != LatestVersion() {
 		t.Fatalf("schema version %d", v)
 	}
 	if pr, _ := d.Read().GetPrincipal(ctx, pid); pr == nil {
@@ -58,5 +60,49 @@ func TestUpgradeV1ToV2AuthzTriggers(t *testing.T) {
 	}
 	if g, _, _ := d.Read().Generations(ctx); g != 2 {
 		t.Fatalf("generation after upgrade + status change = %d, want 2", g)
+	}
+}
+
+// A schema-v2 database (Phase 4-5 builds) upgrades to v3: existing import
+// jobs survive with the new columns NULL, and provenance is append-only.
+func TestUpgradeV2ToV3Packages(t *testing.T) {
+	ctx := context.Background()
+	p := filepath.Join(t.TempDir(), "core.db")
+	v2, err := Open(ctx, p, Options{Create: true, Migrations: Embedded()[:2]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, jid := ids.New(), ids.New()
+	err = v2.WithTx(ctx, func(tx *Tx) error {
+		if err := tx.SetSetting(ctx, SettingCoreInstanceID, ids.New(), nil); err != nil {
+			return err
+		}
+		if err := tx.InsertPrincipal(ctx, &Principal{ID: pid, Type: "local_user", DisplayName: "u", Source: "local", Status: "active"}); err != nil {
+			return err
+		}
+		_, err := tx.tx.ExecContext(ctx, `INSERT INTO import_jobs(id, package_hash, source, operation, status, created_at, updated_at, created_by)
+			VALUES (?, ?, 'test', 'copy', 'received', ?, ?, ?)`, jid, strings.Repeat("a", 64), tx.NowText(), tx.NowText(), pid)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2.Close()
+	d, err := Open(ctx, p, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if v, _ := d.SchemaVersion(ctx); v != 3 {
+		t.Fatalf("schema version %d", v)
+	}
+	j, err := d.Read().GetImportJob(ctx, jid)
+	if err != nil || j == nil || j.PackageBlob != nil || j.ExpiresAt != nil || j.Status != "received" {
+		t.Fatalf("job after upgrade: %+v %v", j, err)
+	}
+	// The final status update is compare-and-swap.
+	err = d.WithTx(ctx, func(tx *Tx) error { return tx.SetImportJobStatus(ctx, jid, "validated", "committed") })
+	if err == nil {
+		t.Fatal("status CAS from the wrong state succeeded")
 	}
 }
