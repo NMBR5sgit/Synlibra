@@ -82,17 +82,53 @@ leaving.
 ## Organization role bundles (Synlibra Compliance Engine)
 
 These apply only in org mode and live in the Compliance Engine dashboard, not
-in standalone Synlibra. Each bundle is a named set of permissions, and
-assigning one creates ordinary grants. Raw permissions stay under "Advanced".
+in standalone Synlibra. Dashboard §5 asks for granular permissions plus
+"permission groups as reusable convenience templates". These bundles are those
+templates.
+- Assigning a bundle creates ordinary grants, scoped to the whole organization
+  or to one department. Raw permissions stay under "Advanced".
+- Main Admins can create custom bundles.
+- A bundle is a template, not a separate authority. Editing a bundle never
+  silently changes grants already made from it. Existing grants are reapplied
+  only when an admin explicitly confirms.
 
-| Bundle | Purpose |
-|---|---|
-| Org Admin | Manage the organization: seats, members, roles, mandatory rules, enrollment |
-| Curator | Manage organizational rules: create, revise, activate, archive, quarantine |
-| Contributor | Propose and revise organizational rules |
-| Viewer | Read organizational rules and policy |
-| Auditor | Read-only access to audit, acknowledgments and compliance reports |
-| **Legal** | Legal holds and preservation (Dashboard spec §19). Create holds, expand their scope, and make chain-of-custody exports that leave held records unchanged. Receives legal-hold notifications. Releasing or narrowing a hold is a separate release-level permission. It is in the bundle by default and can be removed to require a second person |
+### Departments
+
+Departments (for example Payroll, Engineering or Sales) are the organization's
+teams. They use the existing `team` scope (AUTHZ §6). Each department has its
+own assets: rules, policies, packages and acknowledgments, owned at team
+scope. Members and machines are assigned to one or more departments. A
+department or team transfer updates the policy and acknowledgments that apply
+(Dashboard §11, Dashboard API §17.4).
+
+- Organization-wide mandatory rules apply to every department. A department
+  can add to them but cannot weaken them (AUTHZ §7).
+- A department admin sees and manages only their own department. Navigation
+  is permission-aware with clear scope indicators (Dashboard §29), so other
+  departments' assets do not appear at all.
+
+### Bundles
+
+Each bundle can be granted organization-wide or for a single department. The
+exceptions are Main Admin, Security & Keys, and Billing, which are always
+organization-wide.
+
+| Bundle | Purpose | Dashboard §5 areas |
+|---|---|---|
+| **Main Admin** | Everything, including delegating Main Admin. There must always be at least one active Main Admin, and an operation that would leave none is rejected (§5) | All |
+| **Department Admin** | Runs one department: its members, machines, rules and policies, acknowledgments, incidents and reports. Can delegate department bundles within that department only, never beyond their own authority (§5). Cannot change organization-wide rules, billing, keys or legal holds | User/machine, resource/policy, acknowledgment, incident, audit/reporting, delegation (department scope) |
+| Curator | Manage rules and policies: create, revise, activate, archive, quarantine | Resource/policy |
+| Contributor | Propose and revise rules | Resource/policy (limited) |
+| Viewer | Read rules and policy | Resource/policy (read) |
+| Machine Manager (IT) | Enroll, assign, transfer and revoke machines; view health | User/machine administration |
+| People Manager (HR) | Onboarding and departures, department transfers, acknowledgment campaigns | User administration, acknowledgments |
+| Incident Manager | Triage incidents (including enrollment tampering, R-13) and track corrective actions | Incident management |
+| Auditor | Read-only access to audit, acknowledgments and compliance reports | Audit/reporting |
+| **Legal** | Legal holds and preservation (Dashboard §19). Create holds, expand their scope, and make chain-of-custody exports that leave held records unchanged. Receives legal-hold notifications. Releasing or narrowing a hold is a separate release-level permission. It is in the bundle by default and can be removed to require a second person | Legal holds, retention, exports |
+| Security & Keys | Encryption and key configuration, and administrative recovery | Encryption/key configuration, recovery |
+| Billing | Seat tier, invoices, license (self-hosted: license only) | Licensing and billing |
+
+Organization-settings permissions belong only to Main Admin.
 
 Legal holds are a separate administrative area (Dashboard §19). They never
 expire on their own, survive termination of the subscription, and override
