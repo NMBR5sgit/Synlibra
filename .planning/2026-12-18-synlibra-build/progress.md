@@ -31,3 +31,4 @@
 - Sub-departments documented (nesting, policy stacks down, admin flows down; Phase 10: team grants cover descendants).
 - Module path -> github.com/NMBR5sgit/Synlibra (48 files). Remote origin = https://github.com/NMBR5sgit/Synlibra (SHA-256 repo; local is SHA-1 -> push blocked, awaiting owner decision).
 - Regression 118/0; linux/darwin vet clean.
+- Repo converted to SHA-256 (fast-export/import; 20 commits, metadata + 121 blobs verified identical; map docs/history/sha1-to-sha256.txt; SHA-1 backup at ..\Synlibra-sha256-work\sha1-backup.git). Merged GitHub initial commit (kept our LICENSE/README). README intro rewritten; license holder Lee Weaver (NMBR5sgit). Regression 118/0. Not pushed yet.
