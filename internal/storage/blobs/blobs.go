@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/synlibra/synlibra/internal/errs"
@@ -23,6 +24,12 @@ import (
 // Store is a blob directory.
 type Store struct {
 	root string
+	// commit serializes the check-then-rename step per digest stripe. Without
+	// it two identical concurrent puts could both rename onto the address
+	// while a third verifies it; on Windows the replacing rename makes that
+	// open fail with a sharing violation. Cross-process races cannot occur:
+	// Core holds the exclusive data-directory lock.
+	commit [64]sync.Mutex
 }
 
 // Open prepares the store directories.
@@ -114,10 +121,17 @@ func (s *Store) Put(r io.Reader, expectHash string, expectSize int64, maxSize in
 		return "", 0, errs.New(errs.BlobCorrupt, "content size does not match")
 	}
 	final, _ := s.Path(digest)
+	mu := &s.commit[int(h.Sum(nil)[0])%len(s.commit)]
+	mu.Lock()
+	defer mu.Unlock()
 	if fi, err := os.Lstat(final); err == nil {
 		if fi.Mode().IsRegular() && fi.Size() == n {
-			if err := s.Verify(digest); err == nil {
+			err := s.Verify(digest)
+			if err == nil {
 				return digest, n, nil // dedup
+			}
+			if errs.CodeOf(err) != errs.BlobCorrupt {
+				return "", 0, err // I/O problem, not evidence of corruption
 			}
 		}
 		// A corrupt or unexpected file occupies the path: never overwrite in place.
