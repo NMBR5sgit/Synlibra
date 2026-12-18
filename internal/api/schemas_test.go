@@ -15,6 +15,7 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/authorization"
 	"github.com/NMBR5sgit/Synlibra/internal/canonjson"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/resources"
 )
 
 var update = flag.Bool("update", false, "regenerate generated schema files")
@@ -96,6 +97,13 @@ func TestMethodSchemasMatchImplementation(t *testing.T) {
 		{"api/1.0/methods/system.health.json", HealthResult{}, emptyParams{}, true},
 		{"api/1.0/methods/system.capabilities.json", CapabilitiesResult{}, emptyParams{}, true},
 		{"api/1.0/methods/permission.check.json", PermissionCheckResult{}, permissionCheckParams{}, true},
+		{"api/1.0/methods/resource.create.json", resources.MutationResult{}, resourceCreateParams{}, true},
+		{"api/1.0/methods/resource.update.json", resources.MutationResult{}, resourceUpdateParams{}, true},
+		{"api/1.0/methods/resource.set_state.json", resources.MutationResult{}, resourceSetStateParams{}, true},
+		{"api/1.0/methods/resource.get.json", resources.GetResult{}, resourceGetParams{}, true},
+		{"api/1.0/methods/resource.get_revision.json", resources.RevisionResult{}, resourceGetRevisionParams{}, true},
+		{"api/1.0/methods/resource.list.json", resources.ListResult{}, resourceListParams{}, true},
+		{"api/1.0/methods/resource.resolve_dependencies.json", resources.ResolveResult{}, resourceResolveParams{}, true},
 	}
 	for _, c := range cases {
 		defs := loadSchema(t, c.file)["$defs"].(map[string]any)

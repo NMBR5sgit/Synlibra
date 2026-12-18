@@ -10,7 +10,7 @@ See "Current Phase". Each phase: implement -> test -> fix -> regression (`go tes
 
 ## Current Phase
 
-Phase 5: resource lifecycle
+Phase 6: package standard (.synpkg)
 
 ## Phases
 
@@ -25,9 +25,9 @@ Phase 5: resource lifecycle
 ### Phase 4: Principals + authorization
 - **Status:** complete
 ### Phase 5: Resource lifecycle
-- **Status:** in_progress
+- **Status:** complete
 ### Phase 6: Package standard (.synpkg)
-- **Status:** pending
+- **Status:** in_progress
 ### Phase 7: Matching + rule evaluation
 - **Status:** pending
 ### Phase 8: Complete Core API

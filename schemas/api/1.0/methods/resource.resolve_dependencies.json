@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/resource.resolve_dependencies.json",
+  "title": "resource.resolve_dependencies",
+  "description": "Core API spec 9.5. Resolves the direct dependencies of the current (or a given) revision against local state only; nothing is fetched. A dependency the caller cannot read is reported as missing. Deprecated targets resolve with a warning.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "path"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "resolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "required",
+        "version_constraint",
+        "publisher_id",
+        "pinned_revision_id",
+        "status",
+        "resolved_revision_id",
+        "resolved_version",
+        "deprecated"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "version_constraint": {
+          "type": "string"
+        },
+        "publisher_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pinned_revision_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "resolved",
+            "missing",
+            "unavailable",
+            "version_mismatch",
+            "publisher_mismatch",
+            "pinned_revision_mismatch"
+          ]
+        },
+        "resolved_revision_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolved_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "deprecated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "revision_id",
+        "status",
+        "dependencies",
+        "missing_required_count",
+        "missing_optional_count",
+        "warnings"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "status": {
+          "enum": [
+            "resolved",
+            "resolved_with_missing_optional",
+            "unresolved"
+          ]
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resolution"
+          }
+        },
+        "missing_required_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missing_optional_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

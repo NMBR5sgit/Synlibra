@@ -19,6 +19,7 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
 	"github.com/NMBR5sgit/Synlibra/internal/ipc"
+	"github.com/NMBR5sgit/Synlibra/internal/resources"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
 	"github.com/NMBR5sgit/Synlibra/internal/storage/blobs"
 )
@@ -115,9 +116,11 @@ type Method struct {
 
 // Server serves SCP 1.0 over an ipc.Listener.
 type Server struct {
-	deps    Deps
-	methods map[string]*Method
-	log     *slog.Logger
+	deps      Deps
+	methods   map[string]*Method
+	log       *slog.Logger
+	resources *resources.Service
+	resOnce   sync.Once
 
 	mu     sync.Mutex
 	conns  map[*ipc.Conn]struct{}
@@ -138,6 +141,7 @@ func NewServer(d Deps) *Server {
 		active: make(chan struct{}, d.Limits.MaxConnections)}
 	s.registerSystem()
 	s.registerPermission()
+	s.registerResource()
 	return s
 }
 

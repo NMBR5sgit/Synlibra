@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/resource/1.0.0/retrieval",
+  "title": "Synlibra retrieval profile",
+  "description": "Core-local retrieval profile (R-10, R-15); not part of the portable envelope. For standing_rule resources only triggers is accepted. A declared Tier 1 requires trust locally_trusted or higher; otherwise the effective tier is 2.",
+  "$defs": {
+    "match": {
+      "type": "object",
+      "description": "synlibra.match 1.0.0 document {language, version, expression} (MATCH §4, R-15). Validated by Core: depth <= 16, <= 256 nodes, registered fields and operators only.",
+      "required": [
+        "language",
+        "version",
+        "expression"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "const": "synlibra.match"
+        },
+        "version": {
+          "const": "1.0.0"
+        },
+        "expression": {
+          "type": "object"
+        }
+      }
+    },
+    "retrieval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "tier": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "matching": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/match"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "triggers": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        }
+      }
+    }
+  }
+}

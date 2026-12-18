@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/resource.update.json",
+  "title": "resource.update",
+  "description": "Core API spec 9.2. Requires resource.revise. Always creates a new immutable revision; expected_revision_id must equal the current revision (else CORE.RESOURCE.REVISION_CONFLICT with details.current_revision_id). The resource type cannot change. An agent edit resets trust to untrusted; a direct human edit sets locally_trusted. Supports idempotency_key.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "path"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "expected_revision_id",
+        "document",
+        "change_reason"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "expected_revision_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "document": {
+          "type": "object",
+          "description": "Authored RPS document (schemas/resource/1.0.0/resource.schema.json $defs/authored): the envelope without the Core-managed resource.id, revision_id, revision_sequence, created_at and updated_at."
+        },
+        "retrieval": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Core-local retrieval profile (R-10, R-15): tier 1|2, priority 0-1000, matching (synlibra.match 1.0.0), triggers. For standing_rule only triggers is accepted; the rest derives from payload.rule. Tier 1 needs trust locally_trusted or higher, otherwise the resource is indexed as Tier 2 with a warning."
+        },
+        "change_reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "revision_id",
+        "revision_sequence",
+        "lifecycle_state",
+        "trust_level",
+        "effective_tier",
+        "change_sequence",
+        "warnings"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision_sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "lifecycle_state": {
+          "enum": [
+            "draft",
+            "pending_validation",
+            "active",
+            "inactive",
+            "archived",
+            "quarantined",
+            "deprecated",
+            "deleted"
+          ]
+        },
+        "trust_level": {
+          "enum": [
+            "untrusted",
+            "verified",
+            "locally_trusted",
+            "organization_trusted",
+            "system_trusted"
+          ]
+        },
+        "effective_tier": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "change_sequence": {
+          "type": "integer"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/warning"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/resource.set_state.json",
+  "title": "resource.set_state",
+  "description": "Core API spec 9.3, R-15 transition table. Each transition needs its own permission (quarantine, release, delete and restore are separate sensitive permissions). Invalid or same-state transitions return CORE.RESOURCE.INVALID_STATE and are audited. Activation requires resolvable required dependencies and active required static collection members. Supports idempotency_key.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "path"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "expected_revision_id",
+        "new_state",
+        "reason"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "expected_revision_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "new_state": {
+          "enum": [
+            "draft",
+            "pending_validation",
+            "active",
+            "inactive",
+            "archived",
+            "quarantined",
+            "deprecated",
+            "deleted"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "revision_id",
+        "revision_sequence",
+        "lifecycle_state",
+        "trust_level",
+        "effective_tier",
+        "change_sequence",
+        "warnings"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision_sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "lifecycle_state": {
+          "enum": [
+            "draft",
+            "pending_validation",
+            "active",
+            "inactive",
+            "archived",
+            "quarantined",
+            "deprecated",
+            "deleted"
+          ]
+        },
+        "trust_level": {
+          "enum": [
+            "untrusted",
+            "verified",
+            "locally_trusted",
+            "organization_trusted",
+            "system_trusted"
+          ]
+        },
+        "effective_tier": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "change_sequence": {
+          "type": "integer"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/warning"
+          }
+        }
+      }
+    }
+  }
+}

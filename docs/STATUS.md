@@ -24,7 +24,7 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 | 2 | DB + storage: schema v1, migrations, blobs, transactions, integrity checks, backup | **Complete** (restore → Phase 8 maintenance API) |
 | 3 | IPC + API foundation | **Complete**: pipe/socket with OS peer auth, framing, SCP 1.0 envelope, `system.hello`/`health`/`capabilities`, schemas |
 | 4 | Principals + authorization | **Complete**: single engine (`internal/authorization`), §11 decision order, registry, scopes, authority, capability, delegation, revocation, generation triggers, decision cache, audit, `permission.check`, API dispatch enforcement |
-| 5 | Resource lifecycle | Storage only (resources, revisions, index, deps, collections) |
+| 5 | Resource lifecycle | **Complete**: RPS envelope + 10 payload validators, lifecycle transition table, immutable revisions with CAS, dependencies/collections with cycle checks, attachments, trust-gated retrieval profile, `synlibra.match` static validation, SemVer, idempotency, seven `resource.*` API methods + schemas (R-15) |
 | 6 | Package standard | Not started |
 | 7 | Matching + rule evaluation (Tier 1 / Tier 2) | Not started |
 | 8 | Complete Core API | Not started |
@@ -36,8 +36,12 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 ## Latest test results
 
 `./scripts/regression.ps1` on Windows 11, Go 1.27.4, 2026-12-18:
-**118 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
-Sixteen packages. Phase 4 added an authorization suite against a real SQLite
+**142 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
+Nineteen packages. Phase 5 added validation tests for every payload type and
+rejection rule, service tests against a real SQLite database and the real
+authorization engine (lifecycle table, conflicts, agent trust, dependencies,
+cycles, list pagination), a schema-to-validator sync test, and end-to-end API
+tests over the real pipe (idempotent replay and conflict). Phase 4 added an authorization suite against a real SQLite
 database covering every AUTHZ §17 group, a concurrency test (no allow after
 revocation commit), API tests over the real pipe, and core denial-audit
 tests. Regression found and fixed a Phase 1 race: concurrent identical blob
@@ -76,14 +80,17 @@ atomic, integrity healthy after reopen).
   with synthetic migrations (`TestMigrationUpgradeBacksUpAndFailureRollsBack`).
 - The machine fingerprint is a random value created at init. Hardware binding
   is deferred to Phase 10 (enrollment).
+- `resource.list` continuation tokens are sealed with a per-process key, so they
+  become invalid when Core restarts (the client restarts the listing).
+- Attachments must reference blobs already in managed storage; the upload
+  transfer API arrives in Phase 8.
 - Packages without a layer in `internal/archtest` fail the architecture test.
   This is intentional: add each new package to the rank table.
 
 ## Remaining work (next)
 
-1. Phase 5: resource lifecycle API (`resource.create/update/set_state/get/list`)
-   with authorization through `Engine.Require` inside each mutation transaction.
-2. Phases 6-12 per the handoff. Restore (DB spec §12 steps 1-9) lands with
+1. Phase 6: package standard (`.synpkg` import/export, manifest, signatures).
+2. Phases 7-12 per the handoff. Restore (DB spec §12 steps 1-9) lands with
    the maintenance API in Phase 8.
 
 ## Open product questions (needed before release, not before implementation)
@@ -98,3 +105,6 @@ atomic, integrity healthy after reopen).
    Confirm. Standalone mode has no organizational rules at all (R-12).
 4. Which signing-key distribution model should be used for third-party
    package publishers (Phase 6 trust anchors)?
+5. Should content an agent creates ever be eligible for Tier 1? Currently it is
+   `untrusted` and therefore indexed as effective Tier 2 until a person revises
+   it directly (R-15).

@@ -343,6 +343,137 @@ one employee per machine. Here it is generalized; Dashboard §29's single
   move to a machine-wide shared data directory: each OS user's data stays
   private.
 
+## R-15 Resource lifecycle gaps filled in Phase 5
+
+RPS, MATCH and the API spec leave these points open or inconsistent. Each
+choice is fail-closed and covered by tests in `internal/resources`,
+`internal/rules`, `internal/semver` and `internal/api`.
+
+- **Matching language.** One document form:
+  `{"language":"synlibra.match","version":"1.0.0","expression":node}`.
+  - Nodes: `{"operator":"always"}`, `all`/`any` with `conditions` (1–64),
+    `not` with `condition`, and field conditions `{field, operator, value}`.
+  - MATCH's alternative top-level `mode`/`conditions` form and the version
+    string `"1.0"` are rejected.
+  - Limits: depth 16, 256 nodes, lists of 256 values, strings of 1024
+    characters.
+  - Only the 17 MATCH §4.2 fields are registered. None is numeric or
+    version-typed, so `greater_than`, `less_than` and `version_satisfies` are
+    rejected as incompatible in 1.0.0.
+- **SemVer.** Strict SemVer 2.0.0.
+  - Constraints are `*` or space-separated comparators (`=`, `>`, `>=`, `<`,
+    `<=`, `^`, `~`) over full versions.
+  - There is no `||`.
+  - Pre-releases match only comparators on the same `major.minor.patch`
+    (npm rule).
+- **Authored vs stored documents.**
+  - Create and update take the RPS envelope without the Core-managed
+    `resource.id`, `revision_id`, `revision_sequence`, `created_at` and
+    `updated_at`. Supplying any of them is `INVALID_CONTENT`.
+  - Core stores the canonical (RFC 8785) authored document, and
+    `content_hash` is its SHA-256.
+  - Reads inject the managed fields: `updated_at` is the revision's creation
+    time.
+  - Inline documents are capped at 64 KiB; larger data must be attachments.
+  - The 1.0.0 envelope is closed, so `extensions` (§15.2) is not accepted
+    until a later format version registers it.
+- **Compatibility.** `minimum/maximum_core_version` are compared with the
+  resource-contract level `1.0.0`, not the pre-release build version.
+  `required_features` must be advertised API features or one of
+  `resource.revisions`, `resource.dependencies`, `resource.attachments`.
+- **Trust and tier.**
+  - Content created directly by a person is `locally_trusted`. Content created
+    through an agent is `untrusted`, and an agent revision resets trust to
+    `untrusted`.
+  - A declared Tier 1 without trust ≥ `locally_trusted` is indexed as
+    effective Tier 2 and a warning is recorded, so content cannot raise its
+    own tier.
+  - Non-rule types take an optional `retrieval` profile (tier, priority,
+    matching, triggers). Standing rules accept only `triggers`; everything
+    else comes from `payload.rule`.
+- **Payload rules.**
+  - Standing rules:
+    - `enforcement` ∈ {mandatory, advisory}.
+    - `conflict_handling` ∈ {surface_conflict}.
+    - `unknown_context` ∈ {apply, exclude, require_clarification, fail};
+      `exclude` is invalid at Tier 1.
+  - MCP servers: `stdio` only, `allow_remote` false, and credential-like
+    variables must use `credential_ref:<id>` values.
+  - Tool schemas may use only `#` references.
+  - Workflow step types: instruction, validation, resource (needs
+    `resource_id`), acknowledgment.
+  - Configuration values are validated against a constrained JSON Schema
+    subset; unknown keywords are rejected.
+  - Template placeholders are `{{name}}` and must be declared.
+  - Collections: static means members only with a null query; dynamic means
+    query only.
+- **Lifecycle transitions.** Each transition names the permission that
+  authorizes it (`internal/resources/lifecycle.go`):
+
+  | From | To | Permission |
+  | --- | --- | --- |
+  | draft | pending_validation | revise |
+  | draft | active | activate |
+  | draft | archived | archive |
+  | pending_validation | draft | revise |
+  | pending_validation | active | activate |
+  | pending_validation | archived | archive |
+  | active | inactive, deprecated | deactivate |
+  | active | archived | archive |
+  | inactive | active | activate |
+  | inactive | deprecated | deactivate |
+  | inactive | archived | archive |
+  | deprecated | active | activate |
+  | deprecated | inactive | deactivate |
+  | deprecated | archived | archive |
+  | archived | inactive | archive |
+  | any non-deleted state | quarantined | quarantine |
+  | quarantined | inactive | release_quarantine |
+  | any non-deleted state | deleted | delete |
+  | deleted | inactive | restore |
+
+  - Same-state and unlisted transitions are checked against `resource.read`
+    first (so unreadable resources stay `NOT_FOUND`). They then return
+    `INVALID_STATE` and are audited as `resource.state_change_rejected` in a
+    separate transaction after the rollback.
+- **Activation invariant.**
+  - Activating a resource requires its direct required dependencies to
+    resolve, and required static collection members to be active or
+    deprecated.
+  - Revising an active resource must keep that true.
+  - Dependents never block a delete or a quarantine.
+- **Dependencies.**
+  - Unresolved dependencies are allowed in draft.
+  - A target is `missing` if it is absent or unreadable by the caller, and
+    `unavailable` if it is not active or deprecated.
+  - Publisher, pinned revision and version constraint are checked.
+  - Deprecated targets resolve with a warning.
+  - Cycles in dependencies or static collection membership are rejected with
+    a walk bounded to 1000 nodes. Resolution lists direct dependencies only.
+- **Scope mapping.**
+  - personal → the caller's human user.
+  - local_shared → this machine.
+  - organization → the verified organization (denied when not enrolled).
+  - The owner is always the human; `created_by` is the calling principal.
+- **List.**
+  - Requires `resource.list` on the caller's user scope and filters results
+    by `resource.read`.
+  - Pages hold 1–500 rows (default 100); each call examines at most 5000
+    rows.
+  - By default every state except deleted is listed.
+  - Continuation tokens are AES-GCM sealed with a per-process key, because a
+    cursor can name a row the caller cannot read. They are bound to the
+    filters and expire when Core restarts. A null token means the listing is
+    complete.
+- **Idempotency.**
+  - The key is optional on mutations.
+  - The record is read and written in the mutation's own transaction.
+  - The request hash is SHA-256 of the method and the canonical params.
+  - Reusing a key with a different hash returns
+    `CORE.API.IDEMPOTENCY_CONFLICT`.
+  - Records are kept for 24 h, and expired ones are purged in batches of 100
+    on write.
+
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a

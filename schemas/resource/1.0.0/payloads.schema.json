@@ -1,0 +1,765 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/resource/1.0.0/payloads",
+  "title": "Synlibra resource payloads 1.0.0",
+  "description": "RPS §7 payload contracts. The payload of a resource of type T must validate against $defs/T.",
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$"
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "match": {
+      "type": "object",
+      "description": "synlibra.match 1.0.0 document {language, version, expression} (MATCH §4, R-15). Validated by Core: depth <= 16, <= 256 nodes, registered fields and operators only.",
+      "required": [
+        "language",
+        "version",
+        "expression"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "const": "synlibra.match"
+        },
+        "version": {
+          "const": "1.0.0"
+        },
+        "expression": {
+          "type": "object"
+        }
+      }
+    },
+    "standing_rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule"
+      ],
+      "properties": {
+        "rule": {
+          "$ref": "#/$defs/standing_rule.rule"
+        }
+      }
+    },
+    "standing_rule.rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_id",
+        "instruction",
+        "priority",
+        "tier",
+        "matching",
+        "behavior"
+      ],
+      "properties": {
+        "rule_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "instruction": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "tier": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "matching": {
+          "$ref": "#/$defs/match"
+        },
+        "behavior": {
+          "$ref": "#/$defs/standing_rule.behavior"
+        }
+      }
+    },
+    "standing_rule.behavior": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enforcement",
+        "conflict_handling"
+      ],
+      "properties": {
+        "enforcement": {
+          "enum": [
+            "mandatory",
+            "advisory"
+          ],
+          "description": "Author declaration only; organizational authority comes from verified policy."
+        },
+        "conflict_handling": {
+          "enum": [
+            "surface_conflict"
+          ]
+        },
+        "unknown_context": {
+          "enum": [
+            "apply",
+            "exclude",
+            "require_clarification",
+            "fail"
+          ],
+          "description": "exclude is invalid for Tier 1 rules (MATCH §6.4)."
+        }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fact"
+      ],
+      "properties": {
+        "fact": {
+          "$ref": "#/$defs/fact.fact"
+        }
+      }
+    },
+    "fact.fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fact_id",
+        "value",
+        "value_type"
+      ],
+      "properties": {
+        "fact_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "value": {
+          "description": "Must match value_type."
+        },
+        "value_type": {
+          "enum": [
+            "string",
+            "integer",
+            "number",
+            "boolean",
+            "object",
+            "array"
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "validity": {
+          "$ref": "#/$defs/fact.validity"
+        }
+      }
+    },
+    "fact.validity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "effective_from",
+        "effective_until"
+      ],
+      "properties": {
+        "effective_from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "effective_until": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    },
+    "skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "skill"
+      ],
+      "properties": {
+        "skill": {
+          "$ref": "#/$defs/skill.skill"
+        }
+      }
+    },
+    "skill.skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "skill_id",
+        "summary",
+        "instructions",
+        "activation",
+        "host_requirements"
+      ],
+      "properties": {
+        "skill_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60000
+        },
+        "activation": {
+          "$ref": "#/$defs/skill.activation"
+        },
+        "host_requirements": {
+          "$ref": "#/$defs/skill.host_requirements"
+        }
+      }
+    },
+    "skill.activation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "matching_rule_ids"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "always",
+            "conditional",
+            "manual"
+          ]
+        },
+        "matching_rule_ids": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        }
+      }
+    },
+    "skill.host_requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "required_capabilities",
+        "optional_capabilities"
+      ],
+      "properties": {
+        "required_capabilities": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "optional_capabilities": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        }
+      }
+    },
+    "tool_definition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/tool_definition.tool"
+        }
+      }
+    },
+    "tool_definition.tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool_id",
+        "description",
+        "input_schema",
+        "output_schema",
+        "execution"
+      ],
+      "properties": {
+        "tool_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "input_schema": {
+          "type": "object",
+          "description": "JSON Schema with type object; only local (#...) references."
+        },
+        "output_schema": {
+          "type": "object",
+          "description": "JSON Schema; only local (#...) references."
+        },
+        "execution": {
+          "$ref": "#/$defs/tool_definition.execution"
+        }
+      }
+    },
+    "tool_definition.execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "handler_id"
+      ],
+      "properties": {
+        "mode": {
+          "const": "external"
+        },
+        "handler_id": {
+          "$ref": "#/$defs/identifier"
+        }
+      }
+    },
+    "mcp_server": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mcp_server"
+      ],
+      "properties": {
+        "mcp_server": {
+          "$ref": "#/$defs/mcp_server.mcp_server"
+        }
+      }
+    },
+    "mcp_server.mcp_server": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "server_id",
+        "transport",
+        "command",
+        "arguments",
+        "environment",
+        "connection_policy"
+      ],
+      "properties": {
+        "server_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "transport": {
+          "const": "stdio"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "arguments": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "maxLength": 4096
+          }
+        },
+        "environment": {
+          "type": "object",
+          "maxProperties": 128,
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "description": "Credential-like names (KEY, TOKEN, SECRET, PASSWORD, ...) must use credential_ref:<id> values; secrets are never embedded."
+        },
+        "connection_policy": {
+          "$ref": "#/$defs/mcp_server.connection_policy"
+        }
+      }
+    },
+    "mcp_server.connection_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "require_explicit_approval",
+        "allow_remote"
+      ],
+      "properties": {
+        "require_explicit_approval": {
+          "type": "boolean"
+        },
+        "allow_remote": {
+          "const": false
+        }
+      }
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workflow"
+      ],
+      "properties": {
+        "workflow": {
+          "$ref": "#/$defs/workflow.workflow"
+        }
+      }
+    },
+    "workflow.workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workflow_id",
+        "description",
+        "steps",
+        "entry_step"
+      ],
+      "properties": {
+        "workflow_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/workflow.step"
+          }
+        },
+        "entry_step": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$",
+          "description": "Must name a step id."
+        }
+      }
+    },
+    "workflow.step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "resource_id",
+        "configuration"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "type": {
+          "enum": [
+            "instruction",
+            "validation",
+            "resource",
+            "acknowledgment"
+          ]
+        },
+        "resource_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Required for resource steps."
+        },
+        "configuration": {
+          "type": "object"
+        }
+      }
+    },
+    "collection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "collection"
+      ],
+      "properties": {
+        "collection": {
+          "$ref": "#/$defs/collection.collection"
+        }
+      }
+    },
+    "collection.collection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "description",
+        "members",
+        "query"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "static",
+            "dynamic"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "members": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/collection.member"
+          },
+          "description": "Static only; empty for dynamic."
+        },
+        "query": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/collection.query"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dynamic only; null for static."
+        }
+      }
+    },
+    "collection.member": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "required"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "required": {
+          "type": "boolean"
+        }
+      }
+    },
+    "collection.query": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "resource_types": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "collection",
+              "configuration",
+              "document",
+              "fact",
+              "mcp_server",
+              "skill",
+              "standing_rule",
+              "template",
+              "tool_definition",
+              "workflow"
+            ]
+          }
+        },
+        "lifecycle_states": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "draft",
+              "pending_validation",
+              "active",
+              "inactive",
+              "archived",
+              "quarantined",
+              "deprecated",
+              "deleted"
+            ]
+          }
+        },
+        "tags_all": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "minProperties": 1
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "document"
+      ],
+      "properties": {
+        "document": {
+          "$ref": "#/$defs/document.document"
+        }
+      }
+    },
+    "document.document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "content"
+      ],
+      "properties": {
+        "format": {
+          "enum": [
+            "markdown",
+            "text"
+          ]
+        },
+        "content": {
+          "type": "string"
+        }
+      }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "template"
+      ],
+      "properties": {
+        "template": {
+          "$ref": "#/$defs/template.template"
+        }
+      }
+    },
+    "template.template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "template_id",
+        "format",
+        "content",
+        "variables"
+      ],
+      "properties": {
+        "template_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "format": {
+          "enum": [
+            "text",
+            "markdown"
+          ]
+        },
+        "content": {
+          "type": "string",
+          "description": "{{variable_name}} placeholders only; every name must be declared."
+        },
+        "variables": {
+          "type": "object",
+          "maxProperties": 128,
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/template.variable"
+          }
+        }
+      }
+    },
+    "template.variable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "required"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "string",
+            "integer",
+            "number",
+            "boolean"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        }
+      }
+    },
+    "configuration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configuration"
+      ],
+      "properties": {
+        "configuration": {
+          "$ref": "#/$defs/configuration.configuration"
+        }
+      }
+    },
+    "configuration.configuration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configuration_id",
+        "schema",
+        "values"
+      ],
+      "properties": {
+        "configuration_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "schema": {
+          "type": "object",
+          "description": "Constrained JSON Schema subset (R-15): type, properties, required, additionalProperties (boolean), items, enum, const, minimum, maximum, exclusiveMinimum, exclusiveMaximum, minLength, maxLength, minItems, maxItems, uniqueItems, title, description, default."
+        },
+        "values": {
+          "type": "object",
+          "description": "Must validate against schema."
+        }
+      }
+    }
+  }
+}

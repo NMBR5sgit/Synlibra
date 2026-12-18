@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/resource.get_revision.json",
+  "title": "resource.get_revision",
+  "description": "Core API spec 9.4. Returns an immutable historical revision without changing the current revision. Requires resource.read on the resource.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "path"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "name",
+        "version",
+        "revision_id",
+        "revision_sequence",
+        "scope",
+        "trust_level",
+        "lifecycle_state",
+        "owner_principal_id",
+        "tags",
+        "tier",
+        "priority",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "type": {
+          "enum": [
+            "collection",
+            "configuration",
+            "document",
+            "fact",
+            "mcp_server",
+            "skill",
+            "standing_rule",
+            "template",
+            "tool_definition",
+            "workflow"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision_sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scope": {
+          "enum": [
+            "personal",
+            "local_shared",
+            "organization"
+          ]
+        },
+        "trust_level": {
+          "type": "string"
+        },
+        "lifecycle_state": {
+          "enum": [
+            "draft",
+            "pending_validation",
+            "active",
+            "inactive",
+            "archived",
+            "quarantined",
+            "deprecated",
+            "deleted"
+          ]
+        },
+        "owner_principal_id": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tier": {
+          "enum": [
+            1,
+            2
+          ],
+          "description": "Effective tier."
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      }
+    },
+    "content": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "delivery",
+        "value"
+      ],
+      "properties": {
+        "delivery": {
+          "const": "inline"
+        },
+        "value": {
+          "type": "object",
+          "description": "Full RPS document with managed fields injected."
+        }
+      }
+    },
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision_sequence",
+        "parent_revision_id",
+        "is_current",
+        "created_at",
+        "created_by",
+        "change_reason",
+        "content_hash",
+        "content_size",
+        "validation_status",
+        "warnings"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision_sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "parent_revision_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_current": {
+          "type": "boolean"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "created_by": {
+          "type": "string"
+        },
+        "change_reason": {
+          "type": "string"
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "content_size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "validation_status": {
+          "type": "string"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/warning"
+          }
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "revision_id"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "include_content": {
+          "type": "boolean"
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource",
+        "revision",
+        "content"
+      ],
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/summary"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "content": {
+          "$ref": "#/$defs/content"
+        }
+      }
+    }
+  }
+}

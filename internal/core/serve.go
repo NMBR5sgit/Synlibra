@@ -9,6 +9,8 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/api"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
 	"github.com/NMBR5sgit/Synlibra/internal/ipc"
+	"github.com/NMBR5sgit/Synlibra/internal/resources"
+	"github.com/NMBR5sgit/Synlibra/internal/rules"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
@@ -41,7 +43,8 @@ func (i *Instance) NewServer(o ServeOptions) *api.Server {
 	}
 	return api.NewServer(api.Deps{DB: i.DB, Blobs: i.Blobs, CoreVersion: o.CoreVersion,
 		InstanceID: i.Identity.InstanceID, MachineID: i.Identity.MachineID,
-		Health: h.p.Load, Authz: i.Authz, Log: i.Log, Limits: lim})
+		Health: h.p.Load, Authz: i.Authz, Log: i.Log, Limits: lim,
+		ResourceTypes: resources.Types(), MatchingVersions: []string{rules.MatchVersion}})
 }
 
 // Serve listens on the configured endpoint and serves the API until ctx is

@@ -84,6 +84,22 @@ Requirement → spec source → implementation → verifying tests. Status value
 | AZ-15 | `permission.check` (informational; other principals need `principal.view`) | API §10.1 | `api/permission.go`, schema | `TestPermissionCheck`, `TestMethodSchemasMatchImplementation` | Done |
 | AZ-16 | Owner baseline authority (system-sourced global grants, never re-created after revocation) | R-11 | `EnsureOwnerAuthority` | `TestDefaultDenyAndOwnerBaseline`, `TestOwnerAuthorityAndDenialAudit` | Done |
 
+## Resources (Phase 5)
+
+| ID | Requirement | Source | Implementation | Tests | Status |
+|---|---|---|---|---|---|
+| RS-1 | Closed RPS 1.0.0 envelope; Core-managed identity fields cannot be supplied; canonical storage and content hash | RPS 4-5, 16, 17.1, R-15 | `resources.Validator`, `Render`, `writeRevision` | `TestEnvelopeRejections`, `TestCreateGetUpdateRevisions` | Done |
+| RS-2 | Ten registered types with payload validation; handlers validate and never execute | RPS 6-7 | `payloads.go`, `configschema.go` | `TestEveryRegisteredTypeHasAValidSample`, `TestPayloadRejections` | Done |
+| RS-3 | Validator shapes equal the checked-in schemas | RPS 17, CONTRACTS | `Shapes`, `schemas/resource/1.0.0/*` | `TestShapesMatchSchemas` | Done |
+| RS-4 | Immutable revisions; update by compare-and-swap; conflicts name the current revision; history readable | API 9.2, 9.4, ARCH 7 | `Service.Update`, `GetRevision` | `TestCreateGetUpdateRevisions`, `TestResourceMethodsEndToEnd` | Done |
+| RS-5 | Lifecycle transition table; each transition needs its own permission; invalid transitions rejected and audited | ARCH 6.3, API 9.3, R-15 | `lifecycle.go`, `Service.SetState`, `AuditRejected` | `TestTransitionTable`, `TestLifecycleTransitions`, `TestSensitiveTransitionsNeedTheirOwnPermission` | Done |
+| RS-6 | Content cannot raise its own tier; agent content is untrusted | R-10, R-15 | `BuildProfile`, trust rules in `Create`/`Update` | `TestProfileRules`, `TestAgentContentCannotSelfElevate` | Done |
+| RS-7 | Dependencies: local resolution only; required deps resolve before activation; publisher/pin/version checks; cycles rejected | RPS 8, API 9.5, MATCH 7.4 | `resolve`, `checkActivation`, `detectCycle` | `TestDependencies`, `TestStaticCollectionActivation` | Done |
+| RS-8 | Attachments only reference available managed blobs; content-addressed paths | RPS 9 | `attachments`, `writeRevision` | `TestDependencyAndAttachmentRejections`, `TestDependencies` | Done (upload transfer API in Phase 8) |
+| RS-9 | List filtered by authorization, bounded, with tamper-proof, filter-bound continuation tokens | API 8.2, R-15 | `Service.List`, `seal`/`open` | `TestListPaginationAndFiltering`, `TestResourceMethodsEndToEnd` | Done |
+| RS-10 | Idempotent mutations: same-transaction record, replay returns the original outcome, changed params conflict | API 17 | `Server.mutate`, `storage/idempotency.go` | `TestIdempotencyRecords`, `TestResourceMethodsEndToEnd` | Done |
+| RS-11 | `synlibra.match` static validation and limits; SemVer 2.0.0 and constraints | MATCH 4-5, R-15 | `internal/rules`, `internal/semver` | `rules_test.go`, `semver_test.go` | Done (evaluation in Phase 7) |
+
 ## Core process and security
 
 | ID | Requirement | Source | Implementation | Tests | Status |

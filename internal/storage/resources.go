@@ -228,6 +228,10 @@ type IndexEntry struct {
 	Priority    int
 	ContentSize int64
 	Terms       []string
+	// RevisionSequence and ResourceVersion are read from the current
+	// revision by GetIndex and ListCandidates (not written by UpsertIndex).
+	RevisionSequence int64
+	ResourceVersion  string
 }
 
 // UpsertIndex replaces the derived index row and its term postings.
@@ -261,8 +265,9 @@ func (t *Tx) UpsertIndex(ctx context.Context, e *IndexEntry) error {
 func (q Q) GetIndex(ctx context.Context, resourceID string) (*IndexEntry, error) {
 	var e IndexEntry
 	var tags, terms string
-	err := q.q.QueryRowContext(ctx, `SELECT resource_id, revision_id, name, name_fold, category, tags_json, tier, priority, content_size, terms
-		FROM resource_index WHERE resource_id = ?`, resourceID).Scan(&e.ResourceID, &e.RevisionID, &e.Name, &e.NameFold, &e.Category, &tags, &e.Tier, &e.Priority, &e.ContentSize, &terms)
+	err := q.q.QueryRowContext(ctx, `SELECT i.resource_id, i.revision_id, i.name, i.name_fold, i.category, i.tags_json, i.tier, i.priority, i.content_size, i.terms,
+		v.revision_sequence, v.resource_version FROM resource_index i JOIN resource_revisions v ON v.id = i.revision_id WHERE i.resource_id = ?`, resourceID).
+		Scan(&e.ResourceID, &e.RevisionID, &e.Name, &e.NameFold, &e.Category, &tags, &e.Tier, &e.Priority, &e.ContentSize, &terms, &e.RevisionSequence, &e.ResourceVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -302,8 +307,8 @@ func (q Q) ListCandidates(ctx context.Context, f ListFilter) ([]Candidate, error
 	var sb strings.Builder
 	sb.WriteString(`SELECT r.id, r.resource_type, r.owner_principal_id, r.scope, r.organization_id, r.lifecycle_state, r.trust_level,
 		r.current_revision_id, r.created_at, r.updated_at, r.deleted_at, r.created_by, r.updated_by,
-		i.revision_id, i.name, i.name_fold, i.category, i.tags_json, i.tier, i.priority, i.content_size
-		FROM resources r JOIN resource_index i ON i.resource_id = r.id WHERE 1=1`)
+		i.revision_id, i.name, i.name_fold, i.category, i.tags_json, i.tier, i.priority, i.content_size, v.revision_sequence, v.resource_version
+		FROM resources r JOIN resource_index i ON i.resource_id = r.id JOIN resource_revisions v ON v.id = i.revision_id WHERE 1=1`)
 	var args []any
 	in := func(col string, vals []string) {
 		if len(vals) == 0 {
@@ -347,7 +352,7 @@ func (q Q) ListCandidates(ctx context.Context, f ListFilter) ([]Candidate, error
 		var tags string
 		if err := rows.Scan(&r.ID, &r.Type, &r.OwnerPrincipalID, &r.Scope, &r.OrganizationID, &r.LifecycleState, &r.TrustLevel,
 			&r.CurrentRevisionID, &r.CreatedAt, &r.UpdatedAt, &r.DeletedAt, &r.CreatedBy, &r.UpdatedBy,
-			&e.RevisionID, &e.Name, &e.NameFold, &e.Category, &tags, &e.Tier, &e.Priority, &e.ContentSize); err != nil {
+			&e.RevisionID, &e.Name, &e.NameFold, &e.Category, &tags, &e.Tier, &e.Priority, &e.ContentSize, &e.RevisionSequence, &e.ResourceVersion); err != nil {
 			return nil, classify(err, "resources cannot be listed")
 		}
 		e.ResourceID = r.ID

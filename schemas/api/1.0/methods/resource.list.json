@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/resource.list.json",
+  "title": "resource.list",
+  "description": "Core API spec 8.2. Requires resource.list on the caller's user scope; results are filtered by resource.read. Ordered by case-folded name then ID. page_size 1-500 (default 100). Default states: all except deleted. The continuation token is opaque, encrypted, bound to the filters and valid only for the running Core process; a null token means the listing is complete. Content is never included.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "path"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "name",
+        "version",
+        "revision_id",
+        "revision_sequence",
+        "scope",
+        "trust_level",
+        "lifecycle_state",
+        "owner_principal_id",
+        "tags",
+        "tier",
+        "priority",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "type": {
+          "enum": [
+            "collection",
+            "configuration",
+            "document",
+            "fact",
+            "mcp_server",
+            "skill",
+            "standing_rule",
+            "template",
+            "tool_definition",
+            "workflow"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "revision_sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scope": {
+          "enum": [
+            "personal",
+            "local_shared",
+            "organization"
+          ]
+        },
+        "trust_level": {
+          "type": "string"
+        },
+        "lifecycle_state": {
+          "enum": [
+            "draft",
+            "pending_validation",
+            "active",
+            "inactive",
+            "archived",
+            "quarantined",
+            "deprecated",
+            "deleted"
+          ]
+        },
+        "owner_principal_id": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tier": {
+          "enum": [
+            1,
+            2
+          ],
+          "description": "Effective tier."
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "filters": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "resource_types": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "collection",
+                  "configuration",
+                  "document",
+                  "fact",
+                  "mcp_server",
+                  "skill",
+                  "standing_rule",
+                  "template",
+                  "tool_definition",
+                  "workflow"
+                ]
+              }
+            },
+            "lifecycle_states": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "maxItems": 8,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "draft",
+                  "pending_validation",
+                  "active",
+                  "inactive",
+                  "archived",
+                  "quarantined",
+                  "deprecated",
+                  "deleted"
+                ]
+              }
+            },
+            "tags_all": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "scopes": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "personal",
+                  "local_shared",
+                  "organization"
+                ]
+              }
+            }
+          }
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "continuation_token": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "sort": {
+          "enum": [
+            "name_ascending"
+          ]
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resources",
+        "continuation_token",
+        "change_sequence"
+      ],
+      "properties": {
+        "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/summary"
+          }
+        },
+        "continuation_token": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_sequence": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}
