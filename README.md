@@ -1,6 +1,18 @@
 # Synlibra
 
-Local-first shared-resource engine for AI agents. A single per-user **Core**
+**One shared library of rules and knowledge for all your AI agents.**
+
+Every agent you use reads from the same standing rules, procedures and notes.
+Write them once and every agent follows them, whether it is a coding
+assistant, a chat client or an automation. Your agents stop drifting apart.
+Everything stays on your machine.
+
+Synlibra grew out of the Standing Rules Database skill and plugin and replaces
+its functionality.
+
+## How it works
+
+Synlibra is a local-first shared-resource engine. A single per-user **Core**
 process owns a SQLite database and a content-addressed blob store. It serves
 agents over a local IPC endpoint (Windows named pipe / Unix socket) only.
 
