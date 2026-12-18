@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/system.health.json",
+  "title": "system.health",
+  "description": "Core API spec §7.1. Available in recovery_required state. Reasons carry check names and codes only (never content, hashes or paths). Policy is reported as not_configured until organizational policy is implemented (Phase 6).",
+  "$defs": {
+    "state": { "enum": ["healthy", "degraded", "unhealthy", "recovery_required"] },
+    "params": { "type": "object", "additionalProperties": false },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "database", "blob_store", "policy", "degraded_reasons", "checked_at"],
+      "properties": {
+        "status": { "$ref": "#/$defs/state" },
+        "database": {
+          "type": "object", "additionalProperties": false, "required": ["status", "schema_version"],
+          "properties": { "status": { "$ref": "#/$defs/state" }, "schema_version": { "type": "integer" } }
+        },
+        "blob_store": {
+          "type": "object", "additionalProperties": false, "required": ["status"],
+          "properties": { "status": { "$ref": "#/$defs/state" } }
+        },
+        "policy": {
+          "type": "object", "additionalProperties": false, "required": ["status", "last_verified_at"],
+          "properties": {
+            "status": { "enum": ["not_configured", "active", "stale", "expired", "rejected"] },
+            "last_verified_at": { "type": ["string", "null"] }
+          }
+        },
+        "degraded_reasons": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["check", "code", "severity"],
+            "properties": { "check": { "type": "string" }, "code": { "type": "string" }, "severity": { "type": "string" } }
+          }
+        },
+        "checked_at": { "type": "string" }
+      }
+    }
+  }
+}

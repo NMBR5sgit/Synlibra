@@ -9,8 +9,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/synlibra/synlibra/internal/api/protocol"
+	"github.com/synlibra/synlibra/internal/ids"
 )
 
 func runCLI(t *testing.T, args ...string) (int, map[string]any, string) {
@@ -73,19 +77,40 @@ func TestSmokeBinary(t *testing.T) {
 	if out, err := exec.Command(bin, "init", "-data-dir", dir).CombinedOutput(); err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
-	srv := exec.Command(bin, "serve", "-data-dir", dir)
-	var srvErr bytes.Buffer
-	srv.Stderr = &srvErr
+	ep := smokeEndpoint(t)
+	srv := exec.Command(bin, "serve", "-data-dir", dir, "-endpoint", ep)
+	srvErr := &syncBuffer{}
+	srv.Stderr = srvErr
 	if err := srv.Start(); err != nil {
 		t.Fatal(err)
 	}
 	defer srv.Process.Kill()
 	deadline := time.Now().Add(10 * time.Second)
-	for !strings.Contains(srvErr.String(), "core started") {
+	for !strings.Contains(srvErr.String(), "api listening") {
 		if time.Now().After(deadline) {
 			t.Fatalf("serve did not start: %s", srvErr.String())
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+	// Real API round trip against the real binary: hello + health.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, err := protocol.Connect(ctx, ep, "smoke-test", "1.0.0")
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	var h map[string]any
+	if err := c.Call(ctx, "system.health", nil, map[string]any{}, &h); err != nil || h["status"] != "healthy" {
+		t.Fatalf("health: %v %v", h, err)
+	}
+	c.Close()
+	// A second Core on the same endpoint (different data dir) must refuse to start.
+	dir2 := filepath.Join(tmp, "data2")
+	if out, err := exec.Command(bin, "init", "-data-dir", dir2).CombinedOutput(); err != nil {
+		t.Fatalf("init2: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(bin, "serve", "-data-dir", dir2, "-endpoint", ep).CombinedOutput(); err == nil || !strings.Contains(string(out), "CORE.SYSTEM.ENDPOINT_IN_USE") {
+		t.Fatalf("endpoint squatting not refused: %v %s", err, out)
 	}
 	out, err := exec.Command(bin, "check", "-data-dir", dir).CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "CORE.DB.LOCKED") {
@@ -100,4 +125,30 @@ func TestSmokeBinary(t *testing.T) {
 		t.Fatalf("check after kill: %v %s", err, out)
 	}
 	_ = os.RemoveAll(dir)
+}
+
+// syncBuffer is a goroutine-safe buffer: exec copies child stderr into it
+// while the test polls it.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+func (s *syncBuffer) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
+
+func smokeEndpoint(t *testing.T) string {
+	if runtime.GOOS == "windows" {
+		return `\\.\pipe\synlibra-smoke-` + ids.New()
+	}
+	d, err := os.MkdirTemp("/tmp", "syn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(d) })
+	return filepath.Join(d, "run", "core.sock")
 }

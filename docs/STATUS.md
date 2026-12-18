@@ -9,7 +9,7 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 | 0 | Foundation: repo, architecture, reconciliation, matrix, contracts, security foundation, build/test infra, smoke test | **Complete** |
 | 1 | Core foundation: config, logging, errors, lifecycle | **Complete** (built with Phase 0) |
 | 2 | DB + storage: schema v1, migrations, blobs, transactions, integrity checks, backup | **Complete** (restore → Phase 8 maintenance API) |
-| 3 | IPC + API foundation | Not started |
+| 3 | IPC + API foundation | **Complete**: pipe/socket with OS peer auth, framing, SCP 1.0 envelope, `system.hello`/`health`/`capabilities`, schemas |
 | 4 | Principals + authorization | Storage only (principals, memberships, grants) |
 | 5 | Resource lifecycle | Storage only (resources, revisions, index, deps, collections) |
 | 6 | Package standard | Not started |
@@ -23,14 +23,19 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 ## Latest test results
 
 `./scripts/regression.ps1` on Windows 11, Go 1.27.4, 2026-12-18:
-**62 passed, 0 failed**, `gofmt` + `go vet` clean. Twelve packages, including
-the real-binary smoke test (build → init → serve → lock contention → kill →
-check) and a kill-mid-write crash test (82 commits before SIGKILL; all
+**91 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
+Fifteen packages, including the real-binary smoke test (build → init → serve →
+real API hello/health over the pipe → endpoint-squatting refusal → lock
+contention → kill → check) and a kill-mid-write crash test (82 commits before SIGKILL; all
 atomic, integrity healthy after reopen).
 
 ## Known limitations
 
-- `serve` holds the data directory open but has no IPC endpoint yet (Phase 3).
+- Unix socket tests (`TestSocketPermissions`, `TestSocketRefusesUnsafePaths`, SO_PEERCRED)
+  compile and vet locally but only execute in Linux/macOS CI.
+- Only the owning OS user is admitted to the endpoint. Additional local users and
+  service principals need an admin path (Phase 4).
+- `system.health` reports policy as `not_configured` until Phase 6/10 policy exists.
 - The race detector needs cgo, so it runs only in Linux CI, not on this host.
 - The audit hash chain is tamper-evident, not tamper-proof (DB spec §9). A
   broken chain is reported by `check` (exit 1) and logged at startup. It does
@@ -46,10 +51,9 @@ atomic, integrity healthy after reopen).
 
 ## Remaining work (next)
 
-1. Phase 3: framing (4-byte BE length, 1 MiB request / 4 MiB response limits),
-   Windows named pipe with DACL and peer SID identity, Unix socket with
-   SO_PEERCRED, the SCP 1.0 envelope, `system.hello`/`health`/`capabilities`.
-2. Phases 4-12 per the handoff. Restore (DB spec §12 steps 1-9) lands with
+1. Phase 4: authorization decision procedure, permission registry, generations,
+   cache invalidation, `permission.check`, wiring authz into API dispatch.
+2. Phases 5-12 per the handoff. Restore (DB spec §12 steps 1-9) lands with
    the maintenance API in Phase 8.
 
 ## Open product questions (needed before release, not before implementation)

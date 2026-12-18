@@ -29,7 +29,7 @@ import (
 // Version is set at build time with -ldflags "-X main.Version=...".
 var Version = "0.1.0-dev"
 
-const usage = `usage: synlibra-core <command> [-config file] [-data-dir dir]
+const usage = `usage: synlibra-core <command> [-config file] [-data-dir dir] [-endpoint ep]
 
 commands:
   version   print version information
@@ -56,6 +56,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	cfgPath := fs.String("config", "", "configuration file (JSON)")
 	dataDir := fs.String("data-dir", "", "override data_dir")
 	target := fs.String("dir", "", "backup directory (backup: must not exist)")
+	endpoint := fs.String("endpoint", "", "override the IPC endpoint")
 	if err := fs.Parse(rest); err != nil {
 		return 2
 	}
@@ -63,8 +64,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return printJSON(stdout, map[string]any{"version": Version, "api_version": "1.0", "schema_version": storage.LatestVersion(), "sqlite_min": storage.MinSQLiteVersion})
 	}
 	cfg, err := config.Load(*cfgPath)
-	if *dataDir != "" {
-		cfg.DataDir = *dataDir
+	if *dataDir != "" || *endpoint != "" {
+		if *dataDir != "" {
+			cfg.DataDir = *dataDir
+		}
+		if *endpoint != "" {
+			cfg.Endpoint = *endpoint
+		}
 		err = cfg.Validate()
 	}
 	if err != nil {
@@ -134,7 +140,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		sctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		log.Info("core started", "instance_id", inst.Identity.InstanceID, "endpoint", cfg.Endpoint)
-		if err := serve(sctx, inst); err != nil {
+		if err := inst.Serve(sctx, core.ServeOptions{CoreVersion: Version}); err != nil {
 			return fail(stderr, err)
 		}
 		log.Info("core stopped")
@@ -143,13 +149,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "unknown command %q\n%s", cmd, usage)
 		return 2
 	}
-}
-
-// serve is replaced by the IPC server in Phase 3; until then the process
-// holds the data directory open until cancelled.
-var serve = func(ctx context.Context, inst *core.Instance) error {
-	<-ctx.Done()
-	return nil
 }
 
 func printJSON(w io.Writer, v any) int {

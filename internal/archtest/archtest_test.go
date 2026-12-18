@@ -4,6 +4,7 @@
 package archtest
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
@@ -135,5 +136,56 @@ func TestDependencyDirection(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no files checked")
+	}
+}
+
+// forbiddenListeners are calls that would open a network listener. The
+// initial implementation must not expose TCP/UDP (API spec §2.1, handoff
+// Phase 3 acceptance): local IPC only, via internal/ipc (Unix sockets and
+// Windows named pipes).
+var forbiddenListeners = map[string]bool{
+	"net.Listen": true, "net.ListenTCP": true, "net.ListenUDP": true, "net.ListenPacket": true,
+	"net.ListenIP": true, "net.ListenMulticastUDP": true, "net.FileListener": true,
+	"http.ListenAndServe": true, "http.ListenAndServeTLS": true, "http.Serve": true, "http.ServeTLS": true,
+	"tls.Listen": true,
+}
+
+func TestNoNetworkListeners(t *testing.T) {
+	root := repoRoot(t)
+	fset := token.NewFileSet()
+	files := 0
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if n := d.Name(); n == ".git" || n == "docs" || n == "testdata" || n == ".planning" || n == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		files++
+		ast.Inspect(f, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if x, ok := sel.X.(*ast.Ident); ok && forbiddenListeners[x.Name+"."+sel.Sel.Name] {
+				t.Errorf("%s: %s.%s opens a network listener; only internal/ipc local transports are allowed",
+					fset.Position(sel.Pos()), x.Name, sel.Sel.Name)
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil || files == 0 {
+		t.Fatalf("walk: %v (%d files)", err, files)
 	}
 }

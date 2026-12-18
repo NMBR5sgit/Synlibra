@@ -19,10 +19,10 @@ become concrete files in the phase listed.
 
 | Contract | Location | Spec | Status |
 |---|---|---|---|
-| Frame format (4-byte BE length, limits) | `internal/ipc` | API §2-3 | Phase 3 |
-| Request/response envelope | `schemas/api/1.0/envelope.json` | API §4-5, R-01 | Phase 3 |
-| Error codes | `internal/errs/registry.go` → `schemas/api/1.0/errors.json` | API §19, R-08, R-09 | Registry implemented; schema export in Phase 3 |
-| Method params/results | `schemas/api/1.0/methods/*.json` | API §6-18 | Phases 3/8 |
+| Frame format (4-byte BE length, limits) | `internal/ipc` | API §2-3 | Implemented |
+| Request/response envelope | `schemas/api/1.0/envelope.json`, `internal/api/protocol` | API §3-4, R-01 | Implemented (schema ↔ decoder sync test) |
+| Error codes | `internal/errs/registry.go` → `schemas/api/1.0/errors.json` | API §19, R-08, R-09 | Implemented; `errors.json` generated, golden-tested |
+| Method params/results | `schemas/api/1.0/methods/*.json` | API §6-18 | `system.hello`/`health`/`capabilities` implemented; every registered method must have a schema (test). Rest in Phases 4-9 |
 | Idempotency | `idempotency_records` table | API §17 | Table implemented; logic in Phase 8 |
 | Transfers | `transfers` table, `internal/transfers` | API §13 | Table implemented; logic in Phase 8 |
 

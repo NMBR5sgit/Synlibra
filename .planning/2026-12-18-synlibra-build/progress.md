@@ -13,3 +13,6 @@
 - Phase 2 complete: storage/integrity.go (DB §10 blob recovery + §13 startup checks, named healthy/degraded/recovery_required, FK violations reported not fatal), core.Backup/VerifyBackup + CLI backup/verify-backup, kill-mid-write crash test (re-exec helper). Restore deferred to Phase 8.
 - Root cause noted: a test holding the single writer conn while failing deadlocks d.Close (wal_checkpoint). Always defer conn.Close().
 - Regression: 62 passed / 0 failed.
+- Phase 3 complete: internal/ipc (framing, named pipe with protected DACL + PID->token SID peer auth + server identity check on dial, Unix socket 0700/0600 + SO_PEERCRED/LOCAL_PEERCRED, fail-closed elsewhere), internal/api/protocol (strict SCP 1.0 envelope, client), internal/api (server: sessions, hello negotiation, dispatch, limits, idle/frame/method timeouts, busy, panic safety, graceful drain), system.hello/health/capabilities, core.Instance.Serve, CLI -endpoint, schemas/api/1.0 (envelope, 3 methods, generated errors.json) with sync tests, archtest no-network-listener guard (probe-verified).
+- Findings: GetNamedSecurityInfo rejects \\.\pipe\ paths (use GetSecurityInfo on a client handle); a frame-body deadline after the header defeats slow senders; set idle deadline BEFORE checking closed to avoid a shutdown race.
+- Regression: 91 passed / 0 failed.

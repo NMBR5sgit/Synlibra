@@ -1,0 +1,466 @@
+{
+  "$id": "https://schemas.synlibra.invalid/api/1.0/errors.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "GENERATED from internal/errs/registry.go by `go test ./internal/api -run TestErrorsSchemaMatchesRegistry -update`. Do not edit.",
+  "enum": [
+    "CORE.ACK.INVALID",
+    "CORE.ACK.REQUIRED",
+    "CORE.API.AGENT_NOT_REGISTERED",
+    "CORE.API.AGENT_REVOKED",
+    "CORE.API.AUTHENTICATION_FAILED",
+    "CORE.API.BUSY",
+    "CORE.API.CANCELLED",
+    "CORE.API.FEATURE_UNAVAILABLE",
+    "CORE.API.HELLO_REQUIRED",
+    "CORE.API.IDEMPOTENCY_CONFLICT",
+    "CORE.API.INVALID_REQUEST",
+    "CORE.API.MESSAGE_TOO_LARGE",
+    "CORE.API.METHOD_NOT_FOUND",
+    "CORE.API.TIMEOUT",
+    "CORE.API.VERSION_UNSUPPORTED",
+    "CORE.BLOB.CORRUPT",
+    "CORE.BLOB.MISSING",
+    "CORE.CONFIG.INVALID",
+    "CORE.DB.BACKUP_FAILED",
+    "CORE.DB.BUSY",
+    "CORE.DB.FOREIGN_KEY_FAILURE",
+    "CORE.DB.INTEGRITY_FAILURE",
+    "CORE.DB.IO_FAILURE",
+    "CORE.DB.LOCKED",
+    "CORE.DB.MIGRATION_FAILED",
+    "CORE.DB.NOT_INITIALIZED",
+    "CORE.DB.RESTORE_FAILED",
+    "CORE.DB.SCHEMA_UNSUPPORTED",
+    "CORE.PACKAGE.ACTIVATION_FAILED",
+    "CORE.PACKAGE.INVALID",
+    "CORE.PACKAGE.UNTRUSTED",
+    "CORE.PERMISSION.DENIED",
+    "CORE.PERMISSION.SCOPE_DENIED",
+    "CORE.POLICY.ACTIVATION_FAILED",
+    "CORE.POLICY.INVALID",
+    "CORE.POLICY.INVALID_SIGNATURE",
+    "CORE.POLICY.NOT_ENROLLED",
+    "CORE.POLICY.REJECTED",
+    "CORE.POLICY.ROLLBACK_REJECTED",
+    "CORE.POLICY.SCOPE_MISMATCH",
+    "CORE.POLICY.STALE",
+    "CORE.RESOURCE.DEPENDENCY_CYCLE",
+    "CORE.RESOURCE.DEPENDENCY_FAILURE",
+    "CORE.RESOURCE.IDENTITY_CONFLICT",
+    "CORE.RESOURCE.INVALID_CONTENT",
+    "CORE.RESOURCE.INVALID_STATE",
+    "CORE.RESOURCE.NOT_FOUND",
+    "CORE.RESOURCE.QUARANTINED",
+    "CORE.RESOURCE.REVISION_CONFLICT",
+    "CORE.RESOURCE.REVISION_NOT_FOUND",
+    "CORE.RULE.CONFLICT",
+    "CORE.RULE.CONTEXT_CAPACITY",
+    "CORE.RULE.EVALUATION_INCOMPLETE",
+    "CORE.RULE.INVALID_CONDITION",
+    "CORE.SYSTEM.DEGRADED",
+    "CORE.SYSTEM.ENDPOINT_IN_USE",
+    "CORE.SYSTEM.INTERNAL",
+    "CORE.SYSTEM.RECOVERY_REQUIRED",
+    "CORE.SYSTEM.SHUTTING_DOWN",
+    "CORE.TRANSFER.DIGEST_MISMATCH",
+    "CORE.TRANSFER.EXPIRED",
+    "CORE.TRANSFER.INCOMPLETE",
+    "CORE.TRANSFER.INVALID_CHUNK",
+    "CORE.TRANSFER.NOT_FOUND",
+    "CORE.TRANSFER.TOO_LARGE"
+  ],
+  "title": "Registered Core error codes",
+  "type": "string",
+  "x-registry": [
+    {
+      "code": "CORE.ACK.INVALID",
+      "conditional": false,
+      "meaning": "Acknowledgment evidence invalid.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.ACK.REQUIRED",
+      "conditional": false,
+      "meaning": "Required acknowledgment pending.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.API.AGENT_NOT_REGISTERED",
+      "conditional": false,
+      "meaning": "Agent instance not registered.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.API.AGENT_REVOKED",
+      "conditional": false,
+      "meaning": "Agent registration revoked.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.API.AUTHENTICATION_FAILED",
+      "conditional": false,
+      "meaning": "Connection identity invalid.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.API.BUSY",
+      "conditional": false,
+      "meaning": "Temporary resource contention.",
+      "retryable": true
+    },
+    {
+      "code": "CORE.API.CANCELLED",
+      "conditional": false,
+      "meaning": "Operation cancelled.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.API.FEATURE_UNAVAILABLE",
+      "conditional": false,
+      "meaning": "Feature not supported.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.API.HELLO_REQUIRED",
+      "conditional": false,
+      "meaning": "system.hello must be the first request on a connection.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.API.IDEMPOTENCY_CONFLICT",
+      "conditional": false,
+      "meaning": "Idempotency key reused with a different request.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.API.INVALID_REQUEST",
+      "conditional": false,
+      "meaning": "Invalid envelope or parameters.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.API.MESSAGE_TOO_LARGE",
+      "conditional": false,
+      "meaning": "Request exceeds size limit.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.API.METHOD_NOT_FOUND",
+      "conditional": false,
+      "meaning": "Unknown method.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.API.TIMEOUT",
+      "conditional": false,
+      "meaning": "Request timed out.",
+      "retryable": true
+    },
+    {
+      "code": "CORE.API.VERSION_UNSUPPORTED",
+      "conditional": false,
+      "meaning": "No compatible protocol version.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.BLOB.CORRUPT",
+      "conditional": false,
+      "meaning": "Content verification failed.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.BLOB.MISSING",
+      "conditional": false,
+      "meaning": "Referenced content missing.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.CONFIG.INVALID",
+      "conditional": false,
+      "meaning": "Configuration invalid.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.DB.BACKUP_FAILED",
+      "conditional": false,
+      "meaning": "Backup could not be completed.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.DB.BUSY",
+      "conditional": false,
+      "meaning": "Database remained busy beyond configured timeout.",
+      "retryable": true
+    },
+    {
+      "code": "CORE.DB.FOREIGN_KEY_FAILURE",
+      "conditional": false,
+      "meaning": "Foreign-key violation.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.DB.INTEGRITY_FAILURE",
+      "conditional": false,
+      "meaning": "Database integrity check failed.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.DB.IO_FAILURE",
+      "conditional": true,
+      "meaning": "Filesystem or database I/O failure.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.DB.LOCKED",
+      "conditional": false,
+      "meaning": "Database is owned by another Core process.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.DB.MIGRATION_FAILED",
+      "conditional": false,
+      "meaning": "Migration failed.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.DB.NOT_INITIALIZED",
+      "conditional": false,
+      "meaning": "Database is not initialized.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.DB.RESTORE_FAILED",
+      "conditional": false,
+      "meaning": "Restore validation or operation failed.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.DB.SCHEMA_UNSUPPORTED",
+      "conditional": false,
+      "meaning": "Unsupported database schema.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.PACKAGE.ACTIVATION_FAILED",
+      "conditional": true,
+      "meaning": "Package activation failed.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.PACKAGE.INVALID",
+      "conditional": false,
+      "meaning": "Package validation failed.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.PACKAGE.UNTRUSTED",
+      "conditional": false,
+      "meaning": "Package lacks required trust.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.PERMISSION.DENIED",
+      "conditional": false,
+      "meaning": "The operation is not authorized.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.PERMISSION.SCOPE_DENIED",
+      "conditional": false,
+      "meaning": "Resource outside permitted scope.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.POLICY.ACTIVATION_FAILED",
+      "conditional": true,
+      "meaning": "Policy could not activate atomically.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.POLICY.INVALID",
+      "conditional": false,
+      "meaning": "Active policy invalid.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.POLICY.INVALID_SIGNATURE",
+      "conditional": false,
+      "meaning": "Policy signature invalid.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.POLICY.NOT_ENROLLED",
+      "conditional": false,
+      "meaning": "Machine is not enrolled.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.POLICY.REJECTED",
+      "conditional": false,
+      "meaning": "Organizational policy prohibits operation.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.POLICY.ROLLBACK_REJECTED",
+      "conditional": false,
+      "meaning": "Policy sequence rollback rejected.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.POLICY.SCOPE_MISMATCH",
+      "conditional": false,
+      "meaning": "Policy scope does not apply to this machine or tenant.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.POLICY.STALE",
+      "conditional": false,
+      "meaning": "Policy freshness deadline exceeded.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RESOURCE.DEPENDENCY_CYCLE",
+      "conditional": false,
+      "meaning": "Dependency cycle.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RESOURCE.DEPENDENCY_FAILURE",
+      "conditional": true,
+      "meaning": "Required dependency unavailable.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RESOURCE.IDENTITY_CONFLICT",
+      "conditional": false,
+      "meaning": "Identity conflict.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RESOURCE.INVALID_CONTENT",
+      "conditional": false,
+      "meaning": "Resource failed validation.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RESOURCE.INVALID_STATE",
+      "conditional": false,
+      "meaning": "Lifecycle transition is invalid.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RESOURCE.NOT_FOUND",
+      "conditional": false,
+      "meaning": "Resource unavailable.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RESOURCE.QUARANTINED",
+      "conditional": false,
+      "meaning": "Resource quarantined.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RESOURCE.REVISION_CONFLICT",
+      "conditional": false,
+      "meaning": "Expected revision mismatch.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RESOURCE.REVISION_NOT_FOUND",
+      "conditional": false,
+      "meaning": "Revision unavailable.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RULE.CONFLICT",
+      "conditional": false,
+      "meaning": "Contradictory rules.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RULE.CONTEXT_CAPACITY",
+      "conditional": false,
+      "meaning": "Mandatory content exceeds budget.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RULE.EVALUATION_INCOMPLETE",
+      "conditional": false,
+      "meaning": "Evaluation could not establish completeness.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.RULE.INVALID_CONDITION",
+      "conditional": false,
+      "meaning": "Invalid matching condition.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.SYSTEM.DEGRADED",
+      "conditional": true,
+      "meaning": "Core is operating in a restricted state.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.SYSTEM.ENDPOINT_IN_USE",
+      "conditional": false,
+      "meaning": "IPC endpoint already in use.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.SYSTEM.INTERNAL",
+      "conditional": false,
+      "meaning": "Unexpected internal failure.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.SYSTEM.RECOVERY_REQUIRED",
+      "conditional": false,
+      "meaning": "Recovery is required.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.SYSTEM.SHUTTING_DOWN",
+      "conditional": false,
+      "meaning": "Core is shutting down.",
+      "retryable": true
+    },
+    {
+      "code": "CORE.TRANSFER.DIGEST_MISMATCH",
+      "conditional": false,
+      "meaning": "Transfer digest mismatch.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.TRANSFER.EXPIRED",
+      "conditional": false,
+      "meaning": "Transfer expired.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.TRANSFER.INCOMPLETE",
+      "conditional": false,
+      "meaning": "Transfer incomplete.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.TRANSFER.INVALID_CHUNK",
+      "conditional": true,
+      "meaning": "Chunk invalid or out of order.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.TRANSFER.NOT_FOUND",
+      "conditional": false,
+      "meaning": "Transfer not found.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.TRANSFER.TOO_LARGE",
+      "conditional": false,
+      "meaning": "Transfer exceeds limits.",
+      "retryable": false
+    }
+  ]
+}

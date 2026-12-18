@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/system.capabilities.json",
+  "title": "system.capabilities",
+  "description": "Core API spec §7.2. Never exposes secrets, trust-anchor private material or local configuration. Empty lists mean not yet supported; nothing is advertised speculatively.",
+  "$defs": {
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "params": { "type": "object", "additionalProperties": false },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["core_version", "supported_protocol_versions", "supported_resource_types",
+        "supported_matching_language_versions", "supported_package_formats", "supported_features", "methods",
+        "maximum_request_bytes", "maximum_response_bytes", "maximum_transfer_bytes", "schema_version"],
+      "properties": {
+        "core_version": { "type": "string" },
+        "supported_protocol_versions": { "$ref": "#/$defs/strings" },
+        "supported_resource_types": { "$ref": "#/$defs/strings" },
+        "supported_matching_language_versions": { "$ref": "#/$defs/strings" },
+        "supported_package_formats": { "$ref": "#/$defs/strings" },
+        "supported_features": { "$ref": "#/$defs/strings" },
+        "methods": { "$ref": "#/$defs/strings" },
+        "maximum_request_bytes": { "type": "integer" },
+        "maximum_response_bytes": { "type": "integer" },
+        "maximum_transfer_bytes": { "type": "integer" },
+        "schema_version": { "type": "integer" }
+      }
+    }
+  }
+}

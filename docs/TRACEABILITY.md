@@ -40,6 +40,29 @@ Requirement → spec source → implementation → verifying tests. Status value
 | DB-21 | Audit/state change atomic, survives crash | DB §6, §9 | single `WithTx` per mutation | `TestCrashDuringWrites` | Done |
 | DB-17 | Policy sequence anti-rollback | DB §4.15, Dashboard | trigger `trg_policy_state_no_rollback` | `TestPolicyStateNoRollback` | Done |
 
+## Local IPC and API foundation (API)
+
+| ID | Requirement | Source | Implementation | Tests | Status |
+|---|---|---|---|---|---|
+| API-1 | Local-only transport: Windows named pipe, Unix socket; no TCP | API §2.1 | `internal/ipc` | `TestNoNetworkListeners` (AST guard, probe-verified), `TestListenAcceptPeerIdentity` | Done |
+| API-2 | Pipe ACL: protected DACL, deny network, owner + SYSTEM only; remote clients rejected | API §2.3 | `pipeSDDL`, go-winio `PIPE_REJECT_REMOTE_CLIENTS` | `TestPipeDACL` (reads live DACL) | Done |
+| API-3 | Socket ACL: 0700 real owned dir, 0600 socket, no symlinks, never delete non-sockets | API §2.3 | `secureDir`, `Listen` (unix) | `TestSocketPermissions`, `TestSocketRefusesUnsafePaths` (Linux CI) | Done (CI) |
+| API-4 | OS peer identity: pipe client PID → token SID (PID pinned) / SO_PEERCRED / LOCAL_PEERCRED; fail closed elsewhere | API §5.1 | `pipeListener.Accept`, `peerCred` | `TestListenAcceptPeerIdentity`, `TestPeerNotAllowedRejected` | Done |
+| API-5 | Endpoint squatting/replacement refused; client verifies server identity | API §2.3, §24 | `ErrEndpointInUse`, `Dial` server SID/uid check | `TestEndpointInUse`, `TestSmokeBinary` (second Core → `CORE.SYSTEM.ENDPOINT_IN_USE`) | Done |
+| API-6 | Framing: 4-byte BE length, zero rejected, 1 MiB / 4 MiB, no oversize allocation, close on violation | API §3.4 | `ipc.ReadFrameFunc`/`WriteFrame` | `TestFramingRejections`, `TestFramingViolationsCloseConnection` | Done |
+| API-7 | Strict envelope: unknown/missing fields, dup keys, depth 64, UTF-8, UUIDv7 IDs, method syntax; request_id echoed when identifiable | API §3.1-3.3 | `protocol.DecodeRequest` | `TestMalformedRequests`, `TestEnvelopeSchemaMatchesDecoder` | Done |
+| API-8 | `system.hello` first; version negotiation, close on no common version; features advertised only when implemented | API §4 | `api.hello`, `Server.Features` | `TestHelloNegotiation`, `TestHelloRequiredAndUnknownMethod`, `TestVersionUnsupportedClosesConnection` | Done |
+| API-9 | Identity bound to session from transport only; unenrolled/disabled/wrong-type principals rejected | API §5.1, §5.4 | `Server.authenticate`, `Session` | `TestAuthentication` | Done |
+| API-10 | `system.health` distinguishes DB / blob / policy; no content in reasons; works in recovery | API §7.1 | `api.health` | `TestHealthAndCapabilities`, `TestRecoveryRequiredBlocksNonSystemMethods` | Done |
+| API-11 | `system.capabilities` without secrets/config | API §7.2 | `api.capabilities` | `TestHealthAndCapabilities` | Done |
+| API-12 | Timeouts (2 s health / 5 s retrieval / 10 s mutation), idle and per-frame timeouts | API §18 | `Method.Timeout`, `Limits` | `TestHandlerFailureModes`, `TestDisconnectAndTimeouts` | Done |
+| API-13 | Response over limit → `CORE.API.MESSAGE_TOO_LARGE`; panics and plain errors → `CORE.SYSTEM.INTERNAL` with no leak | API §18-19 | `writeResponse`, `safeCall`, `ErrorFrom` | `TestHandlerFailureModes`, `TestErrorFromNeverLeaks` | Done |
+| API-14 | Connection limit → retryable `CORE.API.BUSY` | API §18 | `Server.Serve` | `TestMaxConnectionsBusy` | Done |
+| API-15 | Graceful shutdown: in-flight requests finish, idle connections close, endpoint removed | API §18, Handoff §26 | `Server.shutdown` | `TestShutdownDrainsInFlight` | Done |
+| API-16 | Request logging: request/session/agent IDs, method, result code, duration; no params | API §22 | `handleFrame` | covered by logging redaction tests | Done |
+| API-17 | Schemas under `schemas/api/1.0` kept in sync with code | API §6, CONTRACTS | `schemas/api/1.0/*` | `TestMethodSchemasMatchImplementation`, `TestErrorsSchemaMatchesRegistry` (golden) | Done |
+| API-18 | Agent registration, capability levels, idempotency | API §5.2-5.4, §17 | Phase 4/8/9 | — | Planned |
+
 ## Authorization (AUTHZ)
 
 | ID | Requirement | Source | Implementation | Tests | Status |
@@ -59,9 +82,9 @@ Requirement → spec source → implementation → verifying tests. Status value
 | SYS-3 | Data directory bound to the owning OS user | SECURITY §3 | `core.verifyIdentity` | `TestInitReopenAndLock` | Partial (no negative cross-user test possible on a single-user host) |
 | SYS-4 | Strict, bounded configuration | Handoff §25.6 | `internal/config` | `TestRejections`, `TestOverrides` | Done |
 | SYS-5 | Log redaction of params/content/secrets | API §22, SECURITY §6 | `internal/logging` | `TestRedaction`, `TestSensitiveKey` | Done |
-| SYS-6 | Errors never expose internal causes | API §19 | `errs.E.Message` vs cause; CLI `fail` | `TestCLILifecycle` | Partial (full API in Phase 3) |
+| SYS-6 | Errors never expose internal causes | API §19 | `errs.E.Message` vs cause; CLI `fail`; `protocol.ErrorFrom` | `TestCLILifecycle`, `TestErrorFromNeverLeaks`, `TestHandlerFailureModes` | Done |
 | SYS-7 | Crash safety: DB valid after an unclean stop | DB §6 | WAL + FULL sync | `TestSmokeBinary`, `TestCrashDuringWrites` | Done |
-| SYS-8 | Layered dependency direction | ARCHITECTURE §4 | `internal/archtest` | `TestDependencyDirection` | Done |
+| SYS-8 | Layered dependency direction; no network listeners | ARCHITECTURE §4 | `internal/archtest` | `TestDependencyDirection`, `TestNoNetworkListeners` | Done |
 | SYS-9 | RFC 8785 canonical JSON; strict decoding (dup keys, depth 64) | API §4, RPS §5 | `internal/canonjson` | canonjson tests (RFC example) | Done |
 | SYS-10 | UUIDv7 identifiers | DB §2.1 | `internal/ids` | ids tests | Done |
 

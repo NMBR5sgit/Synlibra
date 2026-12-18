@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/envelope.json",
+  "title": "SCP 1.0 request and response envelopes",
+  "description": "Core API spec §3-4 (R-01). Framing: 4-byte big-endian length prefix, zero length rejected, request <= 1 MiB, response <= 4 MiB. JSON: UTF-8, no duplicate keys, nesting depth <= 64, finite numbers only, no trailing data. Enforced by internal/api/protocol.DecodeRequest.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "uuidv7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "protocol_version", "request_id", "method", "params"],
+      "properties": {
+        "protocol": { "const": "synlibra.core" },
+        "protocol_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+        "request_id": { "$ref": "#/$defs/uuidv7" },
+        "method": { "type": "string", "maxLength": 128, "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+        "agent_instance_id": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/uuid" }] },
+        "idempotency_key": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^\\S(.*\\S)?$" }]
+        },
+        "params": { "type": "object" }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "retryable", "details"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^CORE\\.[A-Z]+\\.[A-Z_]+$", "description": "Registered code, see errors.json." },
+        "message": { "type": "string" },
+        "retryable": { "type": "boolean" },
+        "details": { "type": "object", "description": "Client-safe details. AUTHZ reason codes travel in details.reason_code (R-09); envelope failures carry details.reason and details.field." }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "protocol_version", "request_id", "status", "data", "error"],
+      "properties": {
+        "protocol": { "const": "synlibra.core" },
+        "protocol_version": { "type": "string" },
+        "request_id": {
+          "description": "null only when the request could not be parsed far enough to identify it.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/uuid" }]
+        },
+        "status": { "enum": ["success", "error"] },
+        "data": true,
+        "error": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/error" }] }
+      },
+      "if": { "properties": { "status": { "const": "success" } } },
+      "then": { "properties": { "error": { "type": "null" } } },
+      "else": { "properties": { "data": { "type": "null" }, "error": { "$ref": "#/$defs/error" } } }
+    }
+  },
+  "oneOf": [{ "$ref": "#/$defs/request" }, { "$ref": "#/$defs/response" }]
+}
