@@ -9,6 +9,7 @@ import (
 	"sort"
 
 	"github.com/NMBR5sgit/Synlibra/internal/authorization"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
 	"github.com/NMBR5sgit/Synlibra/internal/resources"
 	"github.com/NMBR5sgit/Synlibra/internal/rules"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
@@ -382,6 +383,22 @@ func (e *Engine) RequirementStates(ctx context.Context, q storage.Q, sub authori
 
 // evaluateRequirements is Stage 9.
 func (e *Engine) evaluateRequirements(ctx context.Context, q storage.Q, c resources.Caller, human string, capLevel int, sel *selection) error {
+	// Organizational policy state first: an enrolled installation whose
+	// policy is unknown or stale must not look unrestricted (R-20).
+	if fs, ok := e.Requirements.(FreshnessSource); ok {
+		f, err := fs.Freshness(ctx, q, e.clock.Now())
+		switch {
+		case errs.CodeOf(err) == errs.PolicyInvalid:
+			sel.out.fail(rules.StatusBlocked, Error{Code: ErrPolicyUnavailable, Message: "no verified organizational policy is active; requirements cannot be determined"})
+			return nil
+		case err != nil:
+			return err
+		case f.Expired && f.Behavior == "continue_with_restrictions":
+			sel.out.Errors = append(sel.out.Errors, Error{Code: ErrPolicyStale, Message: "organizational policy freshness has expired; reconnect to synchronize"})
+		case f.Expired:
+			sel.out.fail(rules.StatusBlocked, Error{Code: ErrPolicyStale, Message: "organizational policy freshness has expired and the policy requires reconnection"})
+		}
+	}
 	states, err := e.RequirementStates(ctx, q, c.Subject, human)
 	if err != nil {
 		return err

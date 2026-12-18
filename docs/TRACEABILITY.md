@@ -163,3 +163,7 @@ as each phase begins. Handoff §25-37 acceptance criteria map 1:1 to new rows.
 | AP-6 | Blob GC: grace, mark-then-sweep, referenced content never removed | R-16, R-18 | `DB.CollectBlobs` | `TestCollectBlobs` | Done |
 | AG-1 | Registration only by a person; requests never grant capability or level | API 5.2-5.3, R-19 | gentRegister, capabilityGrants | TestAgentRegistrationAndBinding | Done |
 | AG-2 | Session binds only to an active instance of this machine and person; revocation immediate | API 5.4 | indAgent, oundInstance | TestBindAgentRefusals, TestAgentRegistrationAndBinding | Done |
+| PO-1 | Bundles verified: digest, tenant, trusted active signer, signature domain, scope, version, effective time | SYNC 12.5, R-20 | Manager.Verify | TestRejections, TestSigningKeyStatus, TestNotEnrolledAndOtherTenantAnchor | Done |
+| PO-2 | Sequence cannot roll back; idempotent retransmission; refused bundle never occupies a slot | SYNC 12.3 | Manager.Verify, Apply | TestRejections, TestExactRetransmissionIsIdempotent | Done |
+| PO-3 | Activation atomic with generation, freshness, machine sequence and audit | SYNC 12.7 | Manager.Apply | TestActivation, TestActivationIsAtomic | Done |
+| PO-4 | Unknown or stale policy never looks unrestricted | SYNC 19.3, R-20 | Source, evaluateRequirements | TestRequirementSource, TestFreshnessSource, TestEnrolledPolicyDrivesEvaluation | Done |

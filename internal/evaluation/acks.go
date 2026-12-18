@@ -28,6 +28,20 @@ type Requirement struct {
 	ExceptionApplies bool
 }
 
+// Freshness is the offline status of the active organizational policy.
+type Freshness struct {
+	// Expired is true when the freshness deadline has passed.
+	Expired bool
+	// Behavior is the policy-defined behavior after expiration.
+	Behavior string
+}
+
+// FreshnessSource is implemented by requirement sources backed by signed
+// organizational policy. A source without it has no freshness rule.
+type FreshnessSource interface {
+	Freshness(ctx context.Context, q storage.Q, now time.Time) (Freshness, error)
+}
+
 // RequirementSource lists the requirements applicable to a human principal.
 type RequirementSource interface {
 	Requirements(ctx context.Context, q storage.Q, sub authorization.Subject, human string) ([]Requirement, error)

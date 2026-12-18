@@ -1,0 +1,289 @@
+// Package policy verifies and activates signed organizational policy bundles
+// (Dashboard sync protocol §12, R-20). Core independently verifies every
+// bundle; delivery is never activation, activation is atomic, and the policy
+// sequence can never move backward.
+package policy
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"strconv"
+
+	"github.com/NMBR5sgit/Synlibra/internal/canonjson"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/semver"
+)
+
+// Format identifiers.
+const (
+	Format        = "synlibra-policy-bundle"
+	FormatVersion = "1.0"
+	// SignatureDomain separates policy signatures from every other signed
+	// object (packages, tokens), so a signature cannot be replayed across uses.
+	SignatureDomain = "synlibra-policy-bundle/1"
+	// MaxBundleBytes bounds a bundle (Dashboard protocol §4: bounded sizes).
+	MaxBundleBytes = 8 << 20
+	// DefaultOffline is the default maximum offline duration (§19.2).
+	DefaultOffline = 7 * 24 * 3600
+	// MinOffline and MaxOffline are the platform safeguards on an
+	// organization's choice (§19.2).
+	MinOffline = 60
+	MaxOffline = 90 * 24 * 3600
+)
+
+// Behaviors after freshness expires (§19.3).
+const (
+	AfterPolicyDefined   = "policy_defined"
+	AfterContinue        = "continue_with_restrictions"
+	AfterBlockControlled = "block_controlled_operations"
+	AfterRequireReconn   = "require_reconnection"
+	AfterRestricted      = "restricted_state"
+)
+
+var afterBehaviors = map[string]bool{AfterPolicyDefined: true, AfterContinue: true, AfterBlockControlled: true, AfterRequireReconn: true, AfterRestricted: true}
+
+// Scope limits which machines, teams and people a bundle applies to. Empty
+// lists mean "no restriction on that dimension" (the organization).
+type Scope struct {
+	MachineIDs  []string `json:"machine_ids"`
+	TeamIDs     []string `json:"team_ids"`
+	EmployeeIDs []string `json:"employee_ids"`
+}
+
+// Freshness is the bundle's offline rule (§19.2).
+type Freshness struct {
+	MaximumOfflineDurationSeconds int64  `json:"maximum_offline_duration_seconds"`
+	BehaviorAfterExpiration       string `json:"behavior_after_expiration"`
+}
+
+// AckRequirement is one acknowledgment the organization requires.
+type AckRequirement struct {
+	RequirementID  string  `json:"requirement_id"`
+	Title          string  `json:"title"`
+	ResourceID     *string `json:"resource_id"`
+	RevisionID     *string `json:"revision_id"`
+	ValidForSecs   int64   `json:"valid_for_seconds"`
+	NonOverridable bool    `json:"non_overridable"`
+	Rescinded      bool    `json:"rescinded"`
+	Scope          *Scope  `json:"scope"`
+}
+
+// Body is the enforceable policy content. Acknowledgment requirements and
+// freshness are enforced by Core today; the remaining sections are verified,
+// stored and reported but their enforcement is not implemented yet (R-20).
+type Body struct {
+	MandatoryResources   []any            `json:"mandatory_resources"`
+	ResourceRestrictions []any            `json:"resource_restrictions"`
+	AckRequirements      []AckRequirement `json:"acknowledgment_requirements"`
+	StorageRestrictions  []any            `json:"storage_restrictions"`
+	ClientRestrictions   []any            `json:"client_restrictions"`
+	EnforcementSettings  map[string]any   `json:"enforcement_settings"`
+	Freshness            Freshness        `json:"freshness"`
+}
+
+// Payload is a resource declared by the bundle. Its hash is covered by the
+// bundle digest and therefore by the signature.
+type Payload struct {
+	ResourceID string `json:"resource_id"`
+	SHA256     string `json:"sha256"`
+	Size       int64  `json:"size"`
+}
+
+// Integrity is the digest block.
+type Integrity struct {
+	Algorithm string `json:"algorithm"`
+	Digest    string `json:"digest"`
+}
+
+// Bundle is a policy bundle (§12.2).
+type Bundle struct {
+	Format             string    `json:"format"`
+	FormatVersion      string    `json:"format_version"`
+	ID                 string    `json:"policy_bundle_id"`
+	TenantID           string    `json:"tenant_id"`
+	Sequence           int64     `json:"sequence"`
+	PreviousSequence   int64     `json:"previous_sequence"`
+	IssuedAt           string    `json:"issued_at"`
+	NotBefore          string    `json:"not_before"`
+	ExpiresAt          *string   `json:"expires_at"`
+	MinimumCoreVersion string    `json:"minimum_core_version"`
+	SigningKeyID       string    `json:"signing_key_id"`
+	Scope              Scope     `json:"scope"`
+	Policy             Body      `json:"policy"`
+	ResourcePayloads   []Payload `json:"resource_payloads"`
+	Integrity          Integrity `json:"integrity"`
+}
+
+// Reason is a stable machine-readable rejection reason, carried in error
+// details and audit events. The error code classifies; the reason pinpoints.
+type Reason string
+
+// Rejection reasons.
+const (
+	ReasonBadFormat      Reason = "bad_format"
+	ReasonDigestMismatch Reason = "digest_mismatch"
+	ReasonKeyUntrusted   Reason = "key_untrusted"
+	ReasonKeyRevoked     Reason = "key_revoked"
+	ReasonKeyRetired     Reason = "key_retired"
+	ReasonKeyNotValid    Reason = "key_not_valid_at_issue"
+	ReasonBadSignature   Reason = "bad_signature"
+	ReasonNotEnrolled    Reason = "not_enrolled"
+	ReasonTenantMismatch Reason = "tenant_mismatch"
+	ReasonRollback       Reason = "sequence_rollback"
+	ReasonSequenceGap    Reason = "sequence_gap"
+	ReasonScope          Reason = "scope_mismatch"
+	ReasonIncompatible   Reason = "incompatible_core_version"
+	ReasonNotYet         Reason = "not_yet_effective"
+	ReasonExpired        Reason = "expired"
+	ReasonInvalidPolicy  Reason = "invalid_policy"
+)
+
+// Rejection builds a policy error with a stable reason.
+func Rejection(code errs.Code, reason Reason, msg string) error {
+	return errs.New(code, msg).WithDetails(map[string]any{"reason": string(reason)})
+}
+
+// ReasonOf returns the reason carried by an error from this package.
+func ReasonOf(err error) Reason {
+	if e := errs.As(err); e != nil {
+		if r, ok := e.Details["reason"].(string); ok {
+			return Reason(r)
+		}
+	}
+	return ""
+}
+
+// Digest computes the bundle digest: SHA-256 over the RFC 8785 canonical
+// form of the bundle with integrity.digest omitted (§12.5).
+func Digest(doc map[string]any) (string, []byte, error) {
+	cp := make(map[string]any, len(doc))
+	for k, v := range doc {
+		cp[k] = v
+	}
+	if in, ok := doc["integrity"].(map[string]any); ok {
+		c := make(map[string]any, len(in))
+		for k, v := range in {
+			if k != "digest" {
+				c[k] = v
+			}
+		}
+		cp["integrity"] = c
+	}
+	b, err := canonjson.Marshal(cp)
+	if err != nil {
+		return "", nil, err
+	}
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:]), b, nil
+}
+
+// SigningInput is the byte string the organization signs: the domain, the
+// tenant, the sequence and the digest, so a signature binds the bundle to one
+// tenant and one position in its sequence.
+func SigningInput(tenant string, seq int64, digest string) []byte {
+	return []byte(SignatureDomain + "\n" + tenant + "\n" + strconv.FormatInt(seq, 10) + "\n" + digest)
+}
+
+// Issue seals a bundle document: it fills integrity.digest and signs it.
+// Dashboard implementations and tests use it; Core only verifies.
+func Issue(key ed25519.PrivateKey, doc map[string]any) (bundle []byte, signature string, err error) {
+	in, _ := doc["integrity"].(map[string]any)
+	if in == nil {
+		in = map[string]any{"algorithm": "sha256"}
+		doc["integrity"] = in
+	}
+	d, _, err := Digest(doc)
+	if err != nil {
+		return nil, "", err
+	}
+	in["digest"] = d
+	seq, ok := doc["sequence"].(int64)
+	if !ok {
+		if n, isInt := doc["sequence"].(int); isInt {
+			seq = int64(n)
+		} else {
+			return nil, "", fmt.Errorf("sequence must be an integer")
+		}
+	}
+	tenant, _ := doc["tenant_id"].(string)
+	b, err := canonjson.Marshal(doc)
+	if err != nil {
+		return nil, "", err
+	}
+	return b, base64.StdEncoding.EncodeToString(ed25519.Sign(key, SigningInput(tenant, seq, d))), nil
+}
+
+// Parse decodes a bundle strictly (no unknown fields, no duplicate keys, no
+// oversized input) and checks its shape.
+func Parse(raw []byte) (*Bundle, map[string]any, error) {
+	bad := func(msg string) error { return Rejection(errs.PolicyInvalid, ReasonBadFormat, msg) }
+	if len(raw) == 0 || len(raw) > MaxBundleBytes {
+		return nil, nil, bad("The policy bundle is empty or too large.")
+	}
+	v, err := canonjson.Decode(raw, 0)
+	if err != nil {
+		return nil, nil, bad("The policy bundle is not valid strict JSON.")
+	}
+	doc, ok := v.(map[string]any)
+	if !ok {
+		return nil, nil, bad("The policy bundle must be a JSON object.")
+	}
+	var b Bundle
+	if err := canonjson.Unmarshal(raw, &b); err != nil {
+		return nil, nil, bad("The policy bundle does not match the bundle format.")
+	}
+	switch {
+	case b.Format != Format || b.FormatVersion != FormatVersion:
+		return nil, nil, bad("Unsupported policy bundle format.")
+	case !ids.IsUUID(b.ID) || !ids.IsUUID(b.TenantID):
+		return nil, nil, bad("Bundle and tenant identifiers must be UUIDs.")
+	case b.Sequence < 1 || b.PreviousSequence < 0 || b.PreviousSequence >= b.Sequence:
+		return nil, nil, bad("Bundle sequence numbers are invalid.")
+	case b.SigningKeyID == "" || len(b.SigningKeyID) > 128:
+		return nil, nil, bad("The signing key identifier is invalid.")
+	case !semver.Valid(b.MinimumCoreVersion):
+		return nil, nil, bad("minimum_core_version is not a semantic version.")
+	case b.Integrity.Algorithm != "sha256" || len(b.Integrity.Digest) != 64:
+		return nil, nil, bad("The integrity block is invalid.")
+	}
+	return &b, doc, nil
+}
+
+// validatePolicy checks the semantic limits of the policy body.
+func validatePolicy(b *Bundle) error {
+	inv := func(msg string) error { return Rejection(errs.PolicyInvalid, ReasonInvalidPolicy, msg) }
+	f := b.Policy.Freshness
+	if f.MaximumOfflineDurationSeconds < MinOffline || f.MaximumOfflineDurationSeconds > MaxOffline {
+		return inv("The maximum offline duration is outside the platform safeguards.")
+	}
+	if !afterBehaviors[f.BehaviorAfterExpiration] {
+		return inv("behavior_after_expiration is not a known behavior.")
+	}
+	if len(b.Policy.AckRequirements) > 1024 || len(b.ResourcePayloads) > 4096 {
+		return inv("The bundle exceeds the permitted number of entries.")
+	}
+	seen := map[string]bool{}
+	for _, r := range b.Policy.AckRequirements {
+		switch {
+		case r.RequirementID == "" || len(r.RequirementID) > 256 || seen[r.RequirementID]:
+			return inv("Acknowledgment requirement identifiers must be unique and 1-256 bytes.")
+		case r.Title == "" || len(r.Title) > 512:
+			return inv("Acknowledgment requirement titles must be 1-512 bytes.")
+		case r.ValidForSecs < 0 || r.ValidForSecs > 10*365*24*3600:
+			return inv("valid_for_seconds is out of range.")
+		case r.ResourceID != nil && !ids.IsUUID(*r.ResourceID), r.RevisionID != nil && !ids.IsUUID(*r.RevisionID):
+			return inv("Requirement resource and revision identifiers must be UUIDs.")
+		}
+		seen[r.RequirementID] = true
+	}
+	for _, p := range b.ResourcePayloads {
+		if !ids.IsUUID(p.ResourceID) || len(p.SHA256) != 64 || p.Size < 0 {
+			return inv("A declared resource payload is invalid.")
+		}
+	}
+	return nil
+}

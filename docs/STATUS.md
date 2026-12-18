@@ -29,7 +29,7 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 | 7 | Matching + rule evaluation (Tier 1 / Tier 2) | **Complete**: `synlibra.match` three-valued evaluation, verified context, status registry, evaluation pipeline (`internal/evaluation`): Tier 1 with declared unknown behavior, deterministic Tier 2, authorized transitive dependencies, authority/conflicts/supersession, acknowledgment requirements, byte budgets, integrity/validity re-checks, snapshot reads, audit (R-17). API methods in Phase 8 |
 | 8 | Complete Core API | **Mostly complete**: esource.retrieve, esource.evaluate_rules, cknowledgment.get_status/submit, policy.get_status/get_requirements, changes.get_since, udit.get_events, maintenance.health_check + schemas, blob GC (synlibra-core gc) (R-18). Restore and a resource trust-change method are deferred |
 | 9 | Agent integration contract | **Complete**: gent.register (person-only, delegated scoped grants, level 1), gent.get_status, gent.heartbeat, envelope session binding with machine/person/status checks, synlibra-core agent-set-level, schemas (R-19) |
-| 10 | Enrollment + policy sync (open protocol + Core client; MIT) | Not started (policy_state storage + anti-rollback trigger exist) |
+| 10 | Enrollment + policy sync (open protocol + Core client; MIT) | **In progress**: signed policy bundle verification, anti-rollback, atomic activation, freshness enforcement and the requirement source are done (R-20). Enrollment, the sync client, audit upload queue, credential renewal and health reporting remain |
 | 11 | Compliance Engine integration contract (server is the separate paid product, R-12) | Not started |
 | 12 | Hardening | Not started |
 

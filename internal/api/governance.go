@@ -75,10 +75,16 @@ func (s *Server) ackStatus(ctx context.Context, sess *Session, req *protocol.Req
 		return nil, err
 	}
 	states, err := s.evaluator().RequirementStates(ctx, q, sess.Subject(s.deps.MachineID), human)
-	if err != nil {
+	// Requirements that cannot be determined (an enrolled installation with
+	// no verified policy) are reported as unknown, never as none.
+	unknown := errs.CodeOf(err) == errs.PolicyInvalid
+	if err != nil && !unknown {
 		return nil, err
 	}
-	out := &AckStatusResult{Requirements: states, Determinable: s.evaluator().HasRequirementSource() || !s.enrolled(ctx, q)}
+	if states == nil {
+		states = []evaluation.RequirementState{}
+	}
+	out := &AckStatusResult{Requirements: states, Determinable: !unknown && (s.evaluator().HasRequirementSource() || !s.enrolled(ctx, q))}
 	for _, st := range states {
 		out.Blocking = out.Blocking || st.Blocking
 	}
@@ -305,6 +311,12 @@ func (s *Server) policyRequirements(ctx context.Context, sess *Session, req *pro
 		}
 	}
 	states, err := s.evaluator().RequirementStates(ctx, q, sess.Subject(s.deps.MachineID), human)
+	if errs.CodeOf(err) == errs.PolicyInvalid {
+		if out.Reason == nil {
+			incomplete("requirements_unavailable")
+		}
+		return out, nil
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
 	"github.com/NMBR5sgit/Synlibra/internal/ipc"
 	"github.com/NMBR5sgit/Synlibra/internal/packages"
+	"github.com/NMBR5sgit/Synlibra/internal/policy"
 	"github.com/NMBR5sgit/Synlibra/internal/resources"
 	"github.com/NMBR5sgit/Synlibra/internal/rules"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
@@ -46,7 +47,8 @@ func (i *Instance) NewServer(o ServeOptions) *api.Server {
 		InstanceID: i.Identity.InstanceID, MachineID: i.Identity.MachineID,
 		Health: h.p.Load, Authz: i.Authz, Log: i.Log, Limits: lim,
 		ResourceTypes: resources.Types(), MatchingVersions: []string{rules.MatchVersion},
-		PackageFormats: []string{packages.FormatName + "/" + packages.FormatVersion}, Signer: i.Signer})
+		PackageFormats: []string{packages.FormatName + "/" + packages.FormatVersion}, Signer: i.Signer,
+		Requirements: policy.Source{}})
 }
 
 // Serve listens on the configured endpoint and serves the API until ctx is

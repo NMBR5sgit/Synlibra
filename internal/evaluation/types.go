@@ -255,6 +255,8 @@ const (
 	ErrDependencyLimit       = "dependency_limit_exceeded"
 	ErrCandidateLimit        = "candidate_limit_exceeded"
 	ErrAcknowledgment        = "acknowledgment_required"
+	ErrPolicyUnavailable     = "policy_unavailable"
+	ErrPolicyStale           = "policy_stale"
 	ErrEnforcementLimitation = "enforcement_not_guaranteed"
 	ErrAuditUnavailable      = "audit_unavailable"
 	ErrUnresolvedConflict    = "unresolved_conflict"
