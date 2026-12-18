@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/synlibra/synlibra/internal/clock"
 	"github.com/synlibra/synlibra/internal/config"
@@ -34,8 +35,16 @@ type Instance struct {
 	DB       *storage.DB
 	Blobs    *blobs.Store
 	Identity Identity
-	Log      *slog.Logger
-	lock     *platform.Lock
+	// Health is the startup integrity report (healthy/degraded/recovery_required).
+	Health *storage.IntegrityReport
+	Log    *slog.Logger
+	lock   *platform.Lock
+}
+
+// RequiredSettings are the bootstrap singletons that must exist (DB spec §13).
+var RequiredSettings = []string{
+	storage.SettingCoreInstanceID, storage.SettingSystemPrincipal, storage.SettingOwnerPrincipalID,
+	storage.SettingMachineID, storage.SettingInitializedAt, storage.SettingAuthzGeneration,
 }
 
 // DBPath returns the database file path for a data directory.
@@ -99,14 +108,17 @@ func Open(ctx context.Context, cfg config.Config, o OpenOptions) (*Instance, err
 		return nil, err
 	}
 	inst.Identity = id
-	if bad, err := inst.DB.Read().VerifyAuditChain(ctx); err != nil {
+	// DB spec §10/§13. We hold the exclusive lock, so every temp file is
+	// abandoned. Missing/corrupt blobs are recorded explicitly (Repair).
+	rep, err := inst.DB.CheckIntegrity(ctx, inst.Blobs, storage.CheckOptions{
+		TempAge: time.Nanosecond, Repair: true, RequiredSettings: RequiredSettings})
+	if err != nil {
 		return nil, err
-	} else if bad != 0 {
-		// Tamper-evident only: report, do not refuse to start (DB spec §9).
-		o.Log.Warn("audit hash chain broken", "event_sequence", bad)
 	}
-	if n, _ := inst.Blobs.CleanTemp(0); n > 0 {
-		o.Log.Info("removed abandoned temporary blob files", "count", n)
+	inst.Health = rep
+	if rep.State != storage.HealthOK {
+		// Named degraded/recovery state; never continue silently (§13).
+		o.Log.Warn("core integrity problems", "state", rep.State, "problems", len(rep.Problems), "audit_first_bad_sequence", rep.AuditFirstBadSeq)
 	}
 	ok = true
 	return inst, nil

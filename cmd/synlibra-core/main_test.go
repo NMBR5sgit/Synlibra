@@ -33,8 +33,18 @@ func TestCLILifecycle(t *testing.T) {
 	if code, m, e := runCLI(t, "init", "-data-dir", dir); code != 0 || m["status"] != "initialized" {
 		t.Fatalf("init: %d %v %s", code, m, e)
 	}
-	if code, m, e := runCLI(t, "check", "-data-dir", dir); code != 0 || m["status"] != "ok" {
+	if code, m, e := runCLI(t, "check", "-data-dir", dir); code != 0 || m["status"] != "healthy" {
 		t.Fatalf("check: %d %v %s", code, m, e)
+	}
+	bk := filepath.Join(t.TempDir(), "bk")
+	if code, m, e := runCLI(t, "backup", "-data-dir", dir, "-dir", bk); code != 0 || m["status"] != "created" {
+		t.Fatalf("backup: %d %v %s", code, m, e)
+	}
+	if code, m, e := runCLI(t, "verify-backup", "-dir", bk); code != 0 || m["status"] != "valid" {
+		t.Fatalf("verify-backup: %d %v %s", code, m, e)
+	}
+	if code, _, _ := runCLI(t, "backup", "-data-dir", dir); code != 2 {
+		t.Fatal("backup without -dir accepted")
 	}
 	if code, _, _ := runCLI(t, "bogus"); code != 2 {
 		t.Fatal("unknown command accepted")

@@ -5,6 +5,8 @@
 //	synlibra-core check   [-config file]
 //	synlibra-core migrate [-config file]
 //	synlibra-core serve   [-config file]
+//	synlibra-core backup  -dir D
+//	synlibra-core verify-backup -dir D
 package main
 
 import (
@@ -35,6 +37,8 @@ commands:
   check     verify database integrity, migrations and audit chain
   migrate   apply pending schema migrations (with verified backup)
   serve     run the Core service until interrupted
+  backup -dir D         write a verified consistent backup (DB + blobs) to new dir D
+  verify-backup -dir D  verify a backup without modifying it
 `
 
 func main() {
@@ -51,6 +55,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	cfgPath := fs.String("config", "", "configuration file (JSON)")
 	dataDir := fs.String("data-dir", "", "override data_dir")
+	target := fs.String("dir", "", "backup directory (backup: must not exist)")
 	if err := fs.Parse(rest); err != nil {
 		return 2
 	}
@@ -88,22 +93,38 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		defer inst.Close()
 		v, _ := inst.DB.SchemaVersion(ctx)
-		bad, err := inst.DB.Read().VerifyAuditChain(ctx)
+		// Maintenance-grade check: re-hash every blob (startup only checks presence/size).
+		rep, err := inst.DB.CheckIntegrity(ctx, inst.Blobs, storage.CheckOptions{VerifyBlobHashes: true, Repair: true, RequiredSettings: core.RequiredSettings})
 		if err != nil {
 			return fail(stderr, err)
 		}
-		if err := storage.VerifyDatabaseFile(ctx, inst.DB.Path()); err != nil {
-			return fail(stderr, err)
-		}
-		status := "ok"
-		if bad != 0 {
-			status = "audit_chain_broken"
-		}
-		code := printJSON(stdout, map[string]any{"status": status, "schema_version": v, "audit_chain_first_bad_sequence": bad})
-		if bad != 0 {
+		printJSON(stdout, map[string]any{"status": rep.State, "schema_version": v, "integrity": rep})
+		if rep.State != storage.HealthOK {
 			return 1
 		}
-		return code
+		return 0
+	case "backup", "verify-backup":
+		if *target == "" {
+			fmt.Fprintf(stderr, "%s requires -dir\n", cmd)
+			return 2
+		}
+		if cmd == "verify-backup" {
+			m, err := core.VerifyBackup(ctx, *target)
+			if err != nil {
+				return fail(stderr, err)
+			}
+			return printJSON(stdout, map[string]any{"status": "valid", "manifest": m})
+		}
+		inst, err := core.Open(ctx, cfg, core.OpenOptions{Log: log})
+		if err != nil {
+			return fail(stderr, err)
+		}
+		defer inst.Close()
+		m, err := inst.Backup(ctx, *target)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		return printJSON(stdout, map[string]any{"status": "created", "manifest": m})
 	case "serve":
 		inst, err := core.Open(ctx, cfg, core.OpenOptions{Log: log})
 		if err != nil {

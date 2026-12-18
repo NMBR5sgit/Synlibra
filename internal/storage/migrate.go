@@ -183,6 +183,10 @@ func (d *DB) backupBeforeMigration(ctx context.Context, from int) (string, error
 	return dst, nil
 }
 
+// VacuumInto writes a consistent, WAL-safe copy of the database to dst
+// (which must not exist).
+func (d *DB) VacuumInto(ctx context.Context, dst string) error { return d.vacuumInto(ctx, dst) }
+
 func (d *DB) vacuumInto(ctx context.Context, dst string) error {
 	if _, err := os.Stat(dst); err == nil {
 		return errs.New(errs.DBBackupFailed, "backup destination already exists")

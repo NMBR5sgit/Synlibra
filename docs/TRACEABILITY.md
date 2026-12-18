@@ -33,7 +33,11 @@ Requirement → spec source → implementation → verifying tests. Status value
 | DB-13 | Content-addressed blobs; temp → fsync → verify → rename; no overwrite of a corrupt blob | DB §10 | `storage/blobs` | `TestPutReadVerifyDedup`, `TestHashAndSizeMismatch`, `TestCorruptionDetectedAndNotOverwritten`, `TestConcurrentIdenticalPuts` | Done |
 | DB-14 | Blob path never derived from caller names | DB §10, SECURITY | `RelPath` validates digest | `TestMissingAndInvalidDigest` | Done |
 | DB-15 | Blob GC only for pending_delete and unreferenced | DB §10 | `DeleteBlobRecord` | `TestBlobRecordsAndGC` | Done |
-| DB-16 | Blob/DB reconciliation scan | DB §10, §13 | Phase 2 close-out | — | Planned |
+| DB-16 | Blob/DB reconciliation: missing, corrupt, orphan, abandoned temp; explicit states + audit | DB §10 | `storage/integrity.go` `checkBlobs` | `TestIntegrityMissingCorruptOrphanTemp`, `TestIntegrityHealthy` | Done |
+| DB-18 | Startup checks with named degraded/recovery state | DB §13 | `CheckIntegrity`, `core.Open` → `Instance.Health` | `TestIntegrityAuditAndPolicyProblems`, `TestIntegrityForeignKeyViolationReportedNotFatal` | Done |
+| DB-19 | Consistent backup (DB snapshot + blobs) with verification | DB §12 | `core/backup.go`, CLI `backup`/`verify-backup` | `TestBackupRoundTripAndTamper`, `TestCLILifecycle` | Done |
+| DB-20 | Restore through recovery validation | DB §12 | Phase 8 | — | Planned |
+| DB-21 | Audit/state change atomic, survives crash | DB §6, §9 | single `WithTx` per mutation | `TestCrashDuringWrites` | Done |
 | DB-17 | Policy sequence anti-rollback | DB §4.15, Dashboard | trigger `trg_policy_state_no_rollback` | `TestPolicyStateNoRollback` | Done |
 
 ## Authorization (AUTHZ)
@@ -56,7 +60,7 @@ Requirement → spec source → implementation → verifying tests. Status value
 | SYS-4 | Strict, bounded configuration | Handoff §25.6 | `internal/config` | `TestRejections`, `TestOverrides` | Done |
 | SYS-5 | Log redaction of params/content/secrets | API §22, SECURITY §6 | `internal/logging` | `TestRedaction`, `TestSensitiveKey` | Done |
 | SYS-6 | Errors never expose internal causes | API §19 | `errs.E.Message` vs cause; CLI `fail` | `TestCLILifecycle` | Partial (full API in Phase 3) |
-| SYS-7 | Crash safety: DB valid after an unclean stop | DB §6 | WAL + FULL sync | `TestSmokeBinary` (kill → check) | Partial (crash mid-write in Phase 2 close-out) |
+| SYS-7 | Crash safety: DB valid after an unclean stop | DB §6 | WAL + FULL sync | `TestSmokeBinary`, `TestCrashDuringWrites` | Done |
 | SYS-8 | Layered dependency direction | ARCHITECTURE §4 | `internal/archtest` | `TestDependencyDirection` | Done |
 | SYS-9 | RFC 8785 canonical JSON; strict decoding (dup keys, depth 64) | API §4, RPS §5 | `internal/canonjson` | canonjson tests (RFC example) | Done |
 | SYS-10 | UUIDv7 identifiers | DB §2.1 | `internal/ids` | ids tests | Done |

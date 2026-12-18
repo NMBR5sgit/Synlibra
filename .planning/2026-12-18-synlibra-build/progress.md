@@ -10,3 +10,6 @@
 - Phase 0+1 complete: blobs store, resources/revisions/index/deps/collections/blob refs, grants (+cascade revoke), policy_state anti-rollback, core.Open bootstrap (system+owner principal, machine, settings, init audit), cmd synlibra-core (version/init/check/migrate/serve), archtest layering, smoke test with real binary. Docs: STATUS, TRACEABILITY, CONTRACTS, DEVELOPMENT, README; R-09/R-10 in SPEC_RECONCILIATION. CI + scripts + Makefile.
 - Regression 2026-12-18: 56 passed / 0 failed; gofmt+vet clean.
 - Next: Phase 2 close-out (blob reconciliation, crash test), then Phase 3 IPC.
+- Phase 2 complete: storage/integrity.go (DB §10 blob recovery + §13 startup checks, named healthy/degraded/recovery_required, FK violations reported not fatal), core.Backup/VerifyBackup + CLI backup/verify-backup, kill-mid-write crash test (re-exec helper). Restore deferred to Phase 8.
+- Root cause noted: a test holding the single writer conn while failing deadlocks d.Close (wal_checkpoint). Always defer conn.Close().
+- Regression: 62 passed / 0 failed.

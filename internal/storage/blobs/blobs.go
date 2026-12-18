@@ -217,6 +217,19 @@ func (s *Store) Exists(h string) bool {
 	return err == nil && fi.Mode().IsRegular()
 }
 
+// Size returns the on-disk size of a blob file.
+func (s *Store) Size(h string) (int64, bool) {
+	p, err := s.Path(h)
+	if err != nil {
+		return 0, false
+	}
+	fi, err := os.Lstat(p)
+	if err != nil || !fi.Mode().IsRegular() {
+		return 0, false
+	}
+	return fi.Size(), true
+}
+
 // Remove deletes a blob file (GC only; the caller must have recorded pending_delete).
 func (s *Store) Remove(h string) error {
 	p, err := s.Path(h)

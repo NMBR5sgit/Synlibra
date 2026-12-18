@@ -10,7 +10,7 @@ See "Current Phase". Each phase: implement -> test -> fix -> regression (`go tes
 
 ## Current Phase
 
-Phase 2 (close-out: blob reconciliation, crash-mid-write test), then Phase 3
+Phase 3: IPC + API foundation
 
 ## Phases
 
@@ -19,9 +19,9 @@ Phase 2 (close-out: blob reconciliation, crash-mid-write test), then Phase 3
 ### Phase 1: Core foundation (config, logging, errors, lifecycle)
 - **Status:** complete
 ### Phase 2: DB + storage (schema, migrations, blobs, tx)
-- **Status:** in_progress
+- **Status:** complete
 ### Phase 3: IPC + API foundation (named pipe, framing, peer auth, system.hello/health)
-- **Status:** pending
+- **Status:** in_progress
 ### Phase 4: Principals + authorization
 - **Status:** pending
 ### Phase 5: Resource lifecycle
