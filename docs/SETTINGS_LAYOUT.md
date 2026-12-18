@@ -40,6 +40,25 @@ never need most of them.
 | Audit log viewer | Off | Audit is always recorded. This switch only shows the viewer |
 | Organization enrollment | Off | Connects to a Synlibra Compliance Engine. Turning it on is the only way compliance features appear |
 
+## Organization role bundles (Synlibra Compliance Engine)
+
+These apply only in org mode and live in the Compliance Engine dashboard, not
+in standalone Synlibra. Each bundle is a named set of permissions, and
+assigning one creates ordinary grants. Raw permissions stay under "Advanced".
+
+| Bundle | Purpose |
+|---|---|
+| Org Admin | Manage the organization: seats, members, roles, mandatory rules, enrollment |
+| Curator | Manage organizational rules: create, revise, activate, archive, quarantine |
+| Contributor | Propose and revise organizational rules |
+| Viewer | Read organizational rules and policy |
+| Auditor | Read-only access to audit, acknowledgments and compliance reports |
+| **Legal** | Legal holds and preservation (Dashboard spec §19). Create holds, expand their scope, and make chain-of-custody exports that leave held records unchanged. Receives legal-hold notifications. Releasing or narrowing a hold is a separate release-level permission. It is in the bundle by default and can be removed to require a second person |
+
+Legal holds are a separate administrative area (Dashboard §19). They never
+expire on their own, survive termination of the subscription, and override
+ordinary retention cleanup. Every access and change is audited.
+
 ## Implementation notes
 
 - Capability flags are stored in Core settings (`core_settings`).
