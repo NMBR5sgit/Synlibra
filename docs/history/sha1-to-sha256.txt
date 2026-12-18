@@ -1,0 +1,26 @@
+# SHA-1 to SHA-256 commit ID map
+
+The repository was converted to SHA-256 on 2026-12-18 (git fast-export / fast-import; content and metadata verified identical). Older documents, logs and Synmory records cite SHA-1 IDs. Use this map to find the commit.
+
+Format: sha1 sha256 subject
+
+49aafc989fccda47d620cb29014f9b647f48b986 71cd4c62facc269150dd7cda577abbbf4d4d03c852a5db2602cd268bb3b0b40a chore: phase 0 foundation - specs, architecture docs, errs/ids/clock/canonjson/config/logging/platform, storage schema v1
+a821d5c84fa9f19825ba7e088527bb0c04fc0d0d 24d5bb706f003d3181cda5ff8ad7db39ffe247f2881c8f88bc392d2f369738d2 feat: storage resources/grants/blobs, core bootstrap, CLI + smoke test, archtest, phase 0 docs and CI
+a2bd0ba664e97b1c84282c467a0c23678856f867 44b0e9795bbc6057ffcfff74eb6e080ccad43112dfa3b8ab7472f9859bd89870 chore: pin LF line endings via .gitattributes
+33add0449a775026097618307dc7af11edf0e763 3f122212698b101cd69ce8effa71776ea80291222ba07ef8cf610105dd6b00fb feat(storage): integrity checks with named health states, blob reconciliation, verified backup, crash test
+eeda4a0e5a8b60d22c3cebb8ea02ec874360b5d0 65e3942569808853febc67d7b1357018f99573811af3abf2cb38c06b8ea1d302 feat(api): local IPC (named pipe/unix socket, OS peer auth), SCP 1.0 envelope, system.hello/health/capabilities, schemas
+57d744bbbb7099a1ced27430dfabac1a4984a85f ee9953f6c88454d3c3c06eaef7994f91282a3dba4c598f54ef31060f0682945a fix(blobs): serialize per-digest commit; I/O errors are not corruption
+d7b4ab2797df751a38a940fd12977e4cbf39871d a1dc93d5c8f9dd3cfff98b6ca74697501de197411a0017d30fd75d950ae50fd0 feat(authz): authorization engine, generation triggers, permission.check, API enforcement
+dd06429efb53fcc4dbacfff723c8e1fe5490083d 2575c2f67b16a245d2d6138ee478f0c89f444246cda630d08cb9007d42e744f3 docs: MIT license and R-12 product boundary
+3db2ade646909a586932a31fd18d97a46c519540 4449c5bd9104c0a83e201f0f215ac56f3f3d84aed29272c8f787681392882b19 docs: set license copyright holder
+8510379b6f69c7e17ad297a937fc377c1f42245a 04df2f05ff8df9a5fc18462e5b294497621c8221a40d9caed82932de44bb3035 docs: settings layout - capability toggles for standalone users
+d06fc59fc5b695465259d5d72f4cddb2d7563040 d1bcae26fe7ccb39b94b0794601cda9d730838b7f33b67f2ff78f12036f1149f docs: org role bundles incl. Legal
+9acffde776e6b109fb53451afa7d3c0adef26f05 968635d7f5a8e87725635e99e18057faf8736f6727be138cdbf50548c7e2ac16 docs: dashboard task areas; Machines as its own task
+17283af149e47391d56d1024afac72888dab0406 04382289f806d70487a5727a508e7463152640aaefcbfc99d7b1b61b608de012 docs: R-13 enrollment via environment variable with tamper reporting
+5286141709e405629b3f3324cdf5d2445c588908 e559d109bce151fd61ac6614d0880a0aabd017091c06241645a53590e9a73e00 docs: departments and Department Admin; bundle set covering Dashboard 5
+e309cbafcac7f7b06fd6f4de3140b3e70bf00c62 25cdb59410ef460f802be9e4be4a7bbff7d5092b43a7aa6b857c5a47be423044 docs: R-14 people and machines are many-to-many
+6561aeb09c4a62f73e105f0596e3bf50b52b740b 6b9c2d3aeba99c5d02a7d2762e5904511178259fb9d7fe4f1c9bc7152ea48f2e docs: Device Manager bundle; legal-hold release separate from Legal
+da457198a140c8c7fc5629dc42f64d22534c5fe3 4327701ce0e66336339941cd91f5cc6d871dfd3cbcca2b69bc9b351150ba74e8 fix(storage): disabled group cuts transitive membership
+c4472493dd5f710af018b7b2e892ede51b78d7c3 a34eee3fb092673064cc924b567041024176bfc02d4b6bbdcb0190fec7cef4b4 chore: module path github.com/NMBR5sgit/Synlibra; sub-departments
+d4eca03882727134be68b7b4c3ace246f6326a1d 27ae8c7ed663f0ff401539a613bcc12837f64b88a442d061e86b014c536dd481 docs: record repository URLs
+5f8d3d399def36473ab03ef193d7896b7db69a3e c572725c8bafae9a9b02c00557329c1661f394fafe98dc799d67327d086fb04c docs: README introduction; license holder Lee Weaver (NMBR5sgit)
