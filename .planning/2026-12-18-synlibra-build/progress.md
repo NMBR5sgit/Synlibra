@@ -22,3 +22,4 @@
 - R-12 product boundary recorded (MIT Synlibra vs paid Compliance Engine, kept out of this repo; standalone = compliance off; SRD replaced, reference only). Added MIT LICENSE (was missing).
 - docs/SETTINGS_LAYOUT.md: standalone settings = capability toggles; permissions hidden; defaults pending owner confirmation.
 - SETTINGS_LAYOUT: org role bundles for Compliance Engine incl. Legal (legal holds, Dashboard 19).
+- SETTINGS_LAYOUT: Compliance Engine task areas (Dashboard 29) with Machines split out as its own task (owner direction).

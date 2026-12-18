@@ -40,6 +40,45 @@ never need most of them.
 | Audit log viewer | Off | Audit is always recorded. This switch only shows the viewer |
 | Organization enrollment | Off | Connects to a Synlibra Compliance Engine. Turning it on is the only way compliance features appear |
 
+## Compliance Engine task areas
+
+The dashboard is organized by task, not by system component. This follows the
+work areas in Dashboard §29 with one owner-directed change: "People and
+machines" is split into two areas. Machines is its own task.
+
+| Task area | What it covers | Spec |
+|---|---|---|
+| Overview | Problems that need action, not decorative metrics | Dashboard §17, §29 |
+| Rules & policies | Organizational resources and mandatory requirements | Dashboard §8-9 |
+| People & roles | Members, employee lifecycle, role bundles, org admins | Dashboard §5, §11 |
+| **Machines** | See the list below | Dashboard §10, §17; Dashboard API §8-9, §16-18; AUTHZ §12.4 |
+| Acknowledgments | Required disclosures and their status | Dashboard §12 |
+| Incidents & corrective actions | Incidents and the corrective actions taken | Dashboard §15 |
+| Legal holds | Holds, scope, preservation exports | Dashboard §19 |
+| Audit & reports | Audit events and compliance reports | Dashboard §21 |
+| Administration & licensing | Seat tier, billing, license (self-hosted: license only) | Dashboard §24 |
+
+The Machines area covers:
+- Enrollment and enrollment credentials.
+- Assigning a machine to an employee, and moving it to another employee or
+  team.
+- Health: healthy, degraded, unhealthy, unknown or offline. A machine that has
+  not reported recently is never shown as healthy.
+- Policy sync status.
+- Revocation.
+
+Rules for the Machines area:
+- An employee leaving, or a machine moving to a new employee, revokes the old
+  assignment's org access before the new one is active.
+- Revoking a machine invalidates its organizational authority and its agents.
+  It never deletes personal resources.
+- Health reports never include prompts, conversations or secrets.
+
+On the Synlibra side, a standalone install has one machine and no Machines
+settings. An enrolled install shows only read-only enrollment status (org
+name, last sync, health) and a "leave organization" action, if policy allows
+leaving.
+
 ## Organization role bundles (Synlibra Compliance Engine)
 
 These apply only in org mode and live in the Compliance Engine dashboard, not
