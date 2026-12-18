@@ -2,6 +2,19 @@
 
 Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 
+## Product boundary (R-12)
+
+- **Synlibra** (this repository) is open source under the MIT license.
+  Standalone use has every compliance feature off, as in the Standing Rules
+  Database skill/plugin. Synlibra replaces SRD's functionality. SRD is a
+  reference only: Synlibra has no dependency on it and shares no code with it.
+- **Synlibra Compliance Engine** is a separate paid product: the org oversight
+  web dashboard.
+  - Hosted: per seat, in tiers of 1-50, 51-100 and 101+.
+  - Self-hosted: the same dashboard in Docker.
+  - Its code is not in this repo. Phases 10-11 deliver only the open
+    enrollment/policy-sync protocol and the Core-side client.
+
 ## Phase status
 
 | Phase | Scope | Status |
@@ -16,8 +29,8 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 | 7 | Matching + rule evaluation (Tier 1 / Tier 2) | Not started |
 | 8 | Complete Core API | Not started |
 | 9 | Agent integration contract | Not started |
-| 10 | Dashboard enrollment + policy sync | Not started (policy_state storage + anti-rollback trigger exist) |
-| 11 | Dashboard admin/compliance | Not started |
+| 10 | Enrollment + policy sync (open protocol + Core client; MIT) | Not started (policy_state storage + anti-rollback trigger exist) |
+| 11 | Compliance Engine integration contract (server is the separate paid product, R-12) | Not started |
 | 12 | Hardening | Not started |
 
 ## Latest test results
@@ -80,7 +93,8 @@ atomic, integrity healthy after reopen).
    current design returns `incomplete` with a warning rather than truncating.
 2. Should the default owner display name come from the OS account name (current
    behavior) or be asked for at init?
-3. Should organization-scoped Tier 1 rules from a Dashboard bypass local
-   owner opt-out? The specs imply yes for mandatory policy. Confirm.
+3. Org mode only: should organization-scoped Tier 1 rules from the Compliance
+   Engine bypass local owner opt-out? The specs imply yes for mandatory policy.
+   Confirm. Standalone mode has no organizational rules at all (R-12).
 4. Which signing-key distribution model should be used for third-party
    package publishers (Phase 6 trust anchors)?

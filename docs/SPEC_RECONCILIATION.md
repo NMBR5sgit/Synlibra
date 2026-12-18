@@ -206,6 +206,50 @@ AUTHZ leaves these points open; each choice takes the fail-closed option.
   so an audit failure aborts them. For identity-invalid denials, claimed IDs go
   in details (`claimed_*`) and never in the actor columns.
 
+## R-12 Product boundary: Synlibra (MIT) vs Synlibra Compliance Engine (paid)
+
+These points come from the owner's clarification. They agree with the
+Dashboard spec (§3, §24) and do not change any semantics.
+
+- **Synlibra** is MIT-licensed. It includes Core, the agent integration
+  contract, packages, matching, and the client side of enrollment and policy
+  sync. This repository holds only Synlibra.
+- **Synlibra Compliance Engine** is a separate paid product for
+  organizational oversight. It is the web dashboard described in the Dashboard
+  spec. Org administrators are designated per organization.
+  - Hosted: priced per seat in three tiers (1-50, 51-100, 101+).
+  - Self-hosted: the same dashboard, shipped as a Docker container. Policy and
+    sync semantics are identical (Dashboard §3.2). The host's only real job is
+    running the container. Dashboard §3.2 requires customer-controlled
+    backup, keys, upgrades and recovery; those must be safe automatic
+    defaults, not manual setup.
+- **Its code does not live in this repository.** The paid server
+  (Phases 11-12 dashboard side) is kept out of the MIT repo. This repo carries
+  only the open protocol: enrollment, signed policy bundles, sync, audit
+  upload schemas, and the Core-side client. Any dashboard can interoperate
+  through that protocol, and no paid code is needed to build, test or run
+  Synlibra.
+- **Standalone (no org) mode turns off every compliance feature.** That
+  covers organizational restrictions (the `Restrictions` hook is a no-op), the
+  mandatory policy and acknowledgment requirements, compliance audit upload,
+  and seat or license checks. Core never phones home. This matches how the
+  Standing Rules Database skill/plugin behaves. Compliance features turn on
+  only after explicit enrollment (`policy_state.organization_id` set and a
+  matching active machine).
+- **Relationship to Standing Rules Database (SRD).** Synlibra replaces SRD's
+  functionality for SRD skill/plugin users. Both projects stay maintained. SRD
+  is a reference only: Synlibra has no dependency on SRD and shares no code
+  with it. An SRD-to-Synlibra import path (standing rules → `standing_rule`
+  resources) is planned as part of package import (Phase 6).
+- **Owner terminology.** Two different roles are both called "owner":
+  - The *local Synlibra owner* (R-11 baseline grants) is the OS user who runs
+    Core.
+  - The *self-hosted dashboard host* is the organization operating the
+    container.
+
+  The two are unrelated. Local owner authority never reaches organization
+  scope.
+
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a

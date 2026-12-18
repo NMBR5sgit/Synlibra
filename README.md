@@ -33,3 +33,7 @@ bin/synlibra-core.exe serve
 | `docs/TRACEABILITY.md` | Requirements → code → tests |
 | `docs/STATUS.md` | Phase status, test results, limitations, open questions |
 | `docs/DEVELOPMENT.md` | Build, test and run instructions |
+
+## License
+
+MIT. See [LICENSE](LICENSE). The organizational oversight dashboard, Synlibra Compliance Engine, is a separate commercial product. Standalone Synlibra has every compliance feature turned off (see docs/SPEC_RECONCILIATION.md R-12).
