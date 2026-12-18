@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/synlibra/synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
 )
 
 // Principal mirrors the principals table.
@@ -93,12 +93,18 @@ func (t *Tx) RemoveMembership(ctx context.Context, groupID, memberID string) (bo
 	return n > 0, nil
 }
 
-// GroupsOf returns all groups (transitively) containing member, only active groups.
+// GroupsOf returns all active groups transitively containing member. The walk
+// passes only through active groups: a disabled group (for example a disabled
+// sub-department) cuts the chain, so its members do not inherit its parents.
 func (q Q) GroupsOf(ctx context.Context, memberID string) ([]string, error) {
 	rows, err := q.q.QueryContext(ctx, `WITH RECURSIVE g(id) AS (
-		SELECT group_id FROM principal_memberships WHERE member_id = ?
-		UNION SELECT pm.group_id FROM principal_memberships pm JOIN g ON pm.member_id = g.id)
-		SELECT g.id FROM g JOIN principals p ON p.id = g.id WHERE p.status = 'active' ORDER BY g.id`, memberID)
+		SELECT pm.group_id FROM principal_memberships pm
+			JOIN principals p ON p.id = pm.group_id AND p.status = 'active'
+			WHERE pm.member_id = ?
+		UNION SELECT pm.group_id FROM principal_memberships pm
+			JOIN g ON pm.member_id = g.id
+			JOIN principals p ON p.id = pm.group_id AND p.status = 'active')
+		SELECT id FROM g ORDER BY id`, memberID)
 	if err != nil {
 		return nil, classify(err, "memberships cannot be read")
 	}

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/synlibra/synlibra/internal/errs"
-	"github.com/synlibra/synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
 )
 
 func seedPrincipal(t *testing.T, d *DB, typ string) string {
@@ -207,6 +207,40 @@ func TestMembershipCycleAndSystemPrincipal(t *testing.T) {
 	}
 	if _, err := d.w.Exec("DELETE FROM principals WHERE id = ?", sys); err == nil {
 		t.Fatal("system principal deleted")
+	}
+}
+
+// Sub-departments: g1 (department) contains g2 (sub-department) contains u.
+// A disabled sub-department cuts the chain: its members must not inherit the
+// parent department's membership through it.
+func TestDisabledGroupCutsTransitiveMembership(t *testing.T) {
+	d, _ := openTemp(t)
+	ctx := context.Background()
+	sys := seedPrincipal(t, d, "system")
+	dept := seedPrincipal(t, d, "group")
+	sub := seedPrincipal(t, d, "group")
+	u := seedPrincipal(t, d, "local_user")
+	for _, m := range [][2]string{{dept, sub}, {sub, u}} {
+		if err := d.WithTx(ctx, func(tx *Tx) error { return tx.AddMembership(ctx, m[0], m[1], sys) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.WithTx(ctx, func(tx *Tx) error { return tx.SetPrincipalStatus(ctx, sub, "disabled") }); err != nil {
+		t.Fatal(err)
+	}
+	gs, err := d.Read().GroupsOf(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gs) != 0 {
+		t.Fatalf("membership inherited through disabled group: %v", gs)
+	}
+	// Re-enabled, the chain is whole again.
+	if err := d.WithTx(ctx, func(tx *Tx) error { return tx.SetPrincipalStatus(ctx, sub, "active") }); err != nil {
+		t.Fatal(err)
+	}
+	if gs, _ := d.Read().GroupsOf(ctx, u); len(gs) != 2 {
+		t.Fatalf("re-enabled chain %v", gs)
 	}
 }
 
