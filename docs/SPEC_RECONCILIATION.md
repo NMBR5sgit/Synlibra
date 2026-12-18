@@ -298,6 +298,50 @@ instead of a registry setting.
   protocol. The Compliance Engine handling of the incident is in its separate
   repository.
 
+## R-14 People and machines are many-to-many
+
+Owner direction: depending on the organization, several people may use one
+machine, and one person may use several machines. Dashboard API §17.1 reads as
+one employee per machine. Here it is generalized; Dashboard §29's single
+"People and machines" area is split into two task areas (SETTINGS_LAYOUT).
+
+- **Three records, not two.**
+  - **Machine.** The physical or virtual device. It is the enrolled identity
+    (Dashboard API §8.4), independent of OS user, name and network.
+  - **Installation.** One Core instance on that machine. Core is per OS user:
+    it uses a private per-user data directory, and only the owner can open
+    its endpoint. A shared machine therefore runs one installation per OS
+    account. Each installation enrolls under the same machine record, has its
+    own key, and reports its own health.
+  - **Person.** An org member. A person is linked to an installation through
+    that installation's OS account. One person can have installations on
+    many machines, and one machine can host installations for many people.
+- **Assignment is a set of time-bounded links.** Machine↔person and
+  machine↔department links carry start and end times. §17.2 and §17.3 apply
+  per link: when a person leaves, only that person's links are revoked, and
+  other people's installations on the same machine are unaffected. On
+  transfer, the old link is revoked before the new one becomes active.
+- **Which policy applies.**
+  - On an installation: the person's policy, plus the machine's department
+    policy, plus organization-wide mandatory policy.
+  - The usual AUTHZ §7 rules hold: a mandatory restriction wins, and
+    equal-authority conflicts fail closed.
+  - Acknowledgments belong to the person. They are recorded per person, not
+    per machine, and follow the person to every machine they use.
+- **Shared OS account** (kiosk or lab machine, many people on one login).
+  Core cannot tell the people apart. The installation is assigned to a
+  department or machine group, not to a person. Only machine and department
+  policy apply, and person-level acknowledgments cannot be attributed. The
+  dashboard shows this state explicitly instead of guessing a person.
+- **Revocation.**
+  - Revoking a machine revokes every installation on it (AUTHZ §12.4).
+  - Revoking a person revokes only that person's installations.
+  - Neither deletes personal resources.
+- **Core impact.** The local `machines` row stays machine-level. Phase 10 adds
+  installation identity to enrollment and to the health report. Core does not
+  move to a machine-wide shared data directory: each OS user's data stays
+  private.
+
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a

@@ -44,7 +44,11 @@ never need most of them.
 
 The dashboard is organized by task, not by system component. This follows the
 work areas in Dashboard §29 with one owner-directed change: "People and
-machines" is split into two areas. Machines is its own task.
+machines" is split into two areas. Machines is its own task, because people
+and machines are many-to-many (R-14). One machine can be shared by several
+people, and one person can use several machines. Each area links to the
+other: a person's page lists their machines, and a machine's page lists its
+people.
 
 | Task area | What it covers | Spec |
 |---|---|---|
