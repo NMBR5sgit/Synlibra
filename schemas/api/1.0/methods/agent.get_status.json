@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/agent.get_status.json",
+  "title": "agent.get_status",
+  "description": "Core API spec 5.4. Registration and capability status of the agent instance the session is bound to (bind by naming agent_instance_id in a request envelope). Refused for unknown, revoked, other-machine or other-person instances.",
+  "$defs": {
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agent_instance_id",
+        "status",
+        "capability_level",
+        "granted_capabilities",
+        "agent_type",
+        "adapter_version",
+        "registered_at",
+        "last_seen_at",
+        "core_api_version"
+      ],
+      "properties": {
+        "agent_instance_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "capability_level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "granted_capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "agent_type": {
+          "type": "string"
+        },
+        "adapter_version": {
+          "type": "string"
+        },
+        "registered_at": {
+          "type": "string"
+        },
+        "last_seen_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "core_api_version": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

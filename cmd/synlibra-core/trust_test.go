@@ -56,3 +56,23 @@ func TestTrustAndSigningKeyCommands(t *testing.T) {
 		t.Fatalf("check after key creation: %v", m)
 	}
 }
+
+func TestAgentSetLevelCommand(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	if code, _, e := runCLI(t, "init", "-data-dir", dir); code != 0 {
+		t.Fatalf("init: %s", e)
+	}
+	for _, args := range [][]string{
+		{"agent-set-level", "-data-dir", dir},
+		{"agent-set-level", "-data-dir", dir, "-instance", "nope", "-level", "2"},
+		{"agent-set-level", "-data-dir", dir, "-instance", "01a28af0-5a0b-7000-bf6e-3f2aa3884810", "-level", "4"},
+	} {
+		if code, _, _ := runCLI(t, args...); code != 2 {
+			t.Fatalf("%v accepted: %d", args, code)
+		}
+	}
+	// A well-formed request for an instance that does not exist changes nothing.
+	if code, _, _ := runCLI(t, "agent-set-level", "-data-dir", dir, "-instance", "01a28af0-5a0b-7000-bf6e-3f2aa3884810", "-level", "2"); code != 1 {
+		t.Fatal("unknown instance accepted")
+	}
+}

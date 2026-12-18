@@ -159,6 +159,7 @@ func NewServer(d Deps) *Server {
 	s.registerPackage()
 	s.registerRetrieval()
 	s.registerGovernance()
+	s.registerAgent()
 	return s
 }
 
@@ -421,6 +422,11 @@ func (s *Server) dispatch(ctx context.Context, sess *Session, req *protocol.Requ
 	}
 	// Caller-supplied agent identity must match Core's session binding
 	// (API 5.4, AUTHZ 17.1 "caller-supplied identity mismatch").
+	if req.AgentInstanceID != nil && sess.AgentInstanceID == "" {
+		if err := s.bindAgent(ctx, sess, *req.AgentInstanceID); err != nil {
+			return protocol.Failure(&rid, err)
+		}
+	}
 	if req.AgentInstanceID != nil && *req.AgentInstanceID != sess.AgentInstanceID {
 		return protocol.Failure(&rid, errs.New(errs.APIAgentNotRegistered, "The agent instance is not registered for this session.").
 			WithDetails(map[string]any{"reason_code": authorization.ReasonAgentUnregistered}))

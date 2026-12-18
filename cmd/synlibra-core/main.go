@@ -27,6 +27,7 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/config"
 	"github.com/NMBR5sgit/Synlibra/internal/core"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/ids"
 	"github.com/NMBR5sgit/Synlibra/internal/logging"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
@@ -43,6 +44,8 @@ commands:
   migrate   apply pending schema migrations (with verified backup)
   serve     run the Core service until interrupted
   gc [-dry-run]         reclaim unreferenced blob content (30 min minimum grace; Core stopped)
+  agent-set-level -instance I -level N
+                        set an agent's capability level (1-3) after verifying its host integration
   backup -dir D         write a verified consistent backup (DB + blobs) to new dir D
   verify-backup -dir D  verify a backup without modifying it
   signing-key-create -key-id K -publisher-id P -publisher-name N
@@ -76,6 +79,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	pubKey := fs.String("public-key", "", "base64 Ed25519 public key (trust-add)")
 	publisherID := fs.String("publisher-id", "", "package publisher identifier")
 	publisherName := fs.String("publisher-name", "", "package publisher display name")
+	instance := fs.String("instance", "", "agent instance identifier (agent-set-level)")
+	level := fs.Int("level", 0, "capability level 1-3 (agent-set-level)")
 	dryRun := fs.Bool("dry-run", false, "gc: report without changing anything")
 	validUntil := fs.String("valid-until", "", "UTC RFC 3339 end of trust (trust-add)")
 	if err := fs.Parse(rest); err != nil {
@@ -130,6 +135,35 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		return 0
+	case "agent-set-level":
+		if !ids.IsUUID(*instance) || *level < 1 || *level > 3 {
+			fmt.Fprintln(stderr, "agent-set-level requires -instance (UUID) and -level 1-3")
+			return 2
+		}
+		inst, err := core.Open(ctx, cfg, core.OpenOptions{Log: log})
+		if err != nil {
+			return fail(stderr, err)
+		}
+		defer inst.Close()
+		err = inst.DB.WithTx(ctx, func(tx *storage.Tx) error {
+			a, err := tx.Q.GetAgentInstance(ctx, *instance)
+			if err != nil {
+				return err
+			}
+			if a == nil {
+				return errs.New(errs.APIAgentNotRegistered, "")
+			}
+			if err := tx.UpdateAgentInstance(ctx, a.ID, a.Status, *level, a.Capabilities); err != nil {
+				return err
+			}
+			tt, res := "agent_instance", "success"
+			return tx.AppendAudit(ctx, &storage.AuditEvent{ID: ids.New(), ActorPrincipalID: &a.UserPrincipalID, EventType: "agent.level_changed",
+				TargetType: &tt, TargetID: &a.ID, Result: res, Details: map[string]any{"from": a.CapabilityLevel, "to": *level}})
+		})
+		if err != nil {
+			return fail(stderr, err)
+		}
+		return printJSON(stdout, map[string]any{"status": "updated", "agent_instance_id": *instance, "capability_level": *level})
 	case "gc":
 		inst, err := core.Open(ctx, cfg, core.OpenOptions{Log: log})
 		if err != nil {

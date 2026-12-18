@@ -161,3 +161,5 @@ as each phase begins. Handoff §25-37 acceptance criteria map 1:1 to new rows.
 | AP-4 | Acknowledgments verified only by a host-established action; claims never self-verify | API 11 | `ackSubmit` | `TestAcknowledgmentEndToEnd`, `TestAgentAcknowledgmentVerification` | Done |
 | AP-5 | Unknown policy never reads as "no restrictions" | API 12 | `policyRequirements` | `TestPolicyAndMaintenance` | Done |
 | AP-6 | Blob GC: grace, mark-then-sweep, referenced content never removed | R-16, R-18 | `DB.CollectBlobs` | `TestCollectBlobs` | Done |
+| AG-1 | Registration only by a person; requests never grant capability or level | API 5.2-5.3, R-19 | gentRegister, capabilityGrants | TestAgentRegistrationAndBinding | Done |
+| AG-2 | Session binds only to an active instance of this machine and person; revocation immediate | API 5.4 | indAgent, oundInstance | TestBindAgentRefusals, TestAgentRegistrationAndBinding | Done |

@@ -176,7 +176,46 @@ const files = {
         abandoned_temp_files: { type: "integer" }, audit_first_bad_sequence: { type: "integer" },
       }),
     }),
-};
+  "agent.register": schema("agent.register",
+    "Core API spec 5.2, R-19. Registers an agent integration for the calling person. Only a direct person session holding agent.register may register; an agent cannot register agents and connecting grants nothing. requested_capabilities are requests, not grants: resource.retrieval, resource.management and acknowledgment map to scoped grants on the person's user scope; anything else (including lifecycle.interception and execution.control) grants nothing. capability_level is always 1 (advisory); higher levels are a person decision made out of band. The returned agent_instance_id is named in the agent_instance_id envelope field of later requests. Supports idempotency keys.",
+    {
+      uuid,
+      params: params({
+        agent_type: { type: "string", minLength: 1, maxLength: 128 },
+        agent_name: { type: "string", minLength: 1, maxLength: 256 },
+        adapter_version: { type: "string", minLength: 1, maxLength: 64 },
+        requested_capabilities: { type: ["array", "null"], maxItems: 32, items: { type: "string", minLength: 1, maxLength: 128 } },
+        host_profile: { type: ["object", "null"], additionalProperties: false, properties: {
+          host_version: { type: "string", maxLength: 64 },
+          supported_events: { type: ["array", "null"], maxItems: 64, items: { type: "string", minLength: 1, maxLength: 128 } } } },
+      }),
+      result: closed({
+        agent_instance_id: { $ref: "#/$defs/uuid" },
+        status: { enum: ["active"] },
+        capability_level: { type: "integer", minimum: 1, maximum: 3 },
+        granted_capabilities: { type: "array", items: { type: "string" } },
+        core_api_version: { type: "string" },
+      }),
+    }),
+  "agent.get_status": schema("agent.get_status",
+    "Core API spec 5.4. Registration and capability status of the agent instance the session is bound to (bind by naming agent_instance_id in a request envelope). Refused for unknown, revoked, other-machine or other-person instances.",
+    {
+      params: params({}),
+      result: closed({
+        agent_instance_id: { type: "string" }, status: { type: "string" }, capability_level: { type: "integer", minimum: 1, maximum: 3 },
+        granted_capabilities: { type: "array", items: { type: "string" } }, agent_type: { type: "string" }, adapter_version: { type: "string" },
+        registered_at: { type: "string" }, last_seen_at: nstr, core_api_version: { type: "string" },
+      }),
+    }),
+  "agent.heartbeat": schema("agent.heartbeat",
+    "Core API spec 6. Records liveness for the bound agent instance and returns the current change_sequence and policy_generation so the agent can notice stale caches. A liveness signal only; it proves nothing about enforcement.",
+    {
+      params: params({}),
+      result: closed({
+        agent_instance_id: { type: "string" }, status: { type: "string" }, server_time: { type: "string" },
+        change_sequence: { type: "integer" }, policy_generation: { type: "integer" },
+      }),
+    }),};
 
 for (const [name, s] of Object.entries(files)) {
   writeFileSync(join(dir, `${name}.json`), JSON.stringify(s, null, 2) + "\n");

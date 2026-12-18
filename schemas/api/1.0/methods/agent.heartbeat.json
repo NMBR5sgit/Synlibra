@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.synlibra.invalid/api/1.0/methods/agent.heartbeat.json",
+  "title": "agent.heartbeat",
+  "description": "Core API spec 6. Records liveness for the bound agent instance and returns the current change_sequence and policy_generation so the agent can notice stale caches. A liveness signal only; it proves nothing about enforcement.",
+  "$defs": {
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agent_instance_id",
+        "status",
+        "server_time",
+        "change_sequence",
+        "policy_generation"
+      ],
+      "properties": {
+        "agent_instance_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "server_time": {
+          "type": "string"
+        },
+        "change_sequence": {
+          "type": "integer"
+        },
+        "policy_generation": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}
