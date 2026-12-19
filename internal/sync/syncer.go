@@ -44,8 +44,16 @@ type Syncer struct {
 	// where the renewed credential is stored.
 	MachineKey ed25519.PrivateKey
 	CredDir    string
+	// Packages, when set, fetches and installs organization packages listed in
+	// the active bundle (R-25). Nil means no package fetching.
+	Packages PackageFetcher
 	// Jitter returns a value in [0,1); nil uses math/rand.
 	Jitter func() float64
+}
+
+// PackageFetcher installs an organization package by digest.
+type PackageFetcher interface {
+	FetchPackage(ctx context.Context, sha256 string, size int64) error
 }
 
 // Result summarizes a cycle.
@@ -60,6 +68,9 @@ type Result struct {
 	// report; HealthError carries the stable code when it did not.
 	HealthReported bool
 	HealthError    string
+	// PackageError carries the stable code when a package fetch or install failed
+	// (advisory, R-25); empty means all packages were handled.
+	PackageError string
 	// RecoveryReported is true when the service accepted this cycle's
 	// recovery status report; RecoveryError carries the stable code when
 	// it did not (R-26).
@@ -169,6 +180,19 @@ func (s *Syncer) cycle(ctx context.Context, st *storage.SyncState, ps *storage.P
 				return err
 			}
 			res.PolicySequence = active
+		}
+	}
+	// Package fetching (R-25): advisory, like health and recovery. A failure
+	// to fetch or install a package does not stop the cycle.
+	if s.Packages != nil {
+		if pb, err := s.DB.Read().ActivePolicyBundle(ctx); err == nil && pb != nil {
+			if b, _, perr := policy.Parse([]byte(pb.ManifestJSON)); perr == nil {
+				for _, pkg := range b.ResourcePackages {
+					if ferr := s.Packages.FetchPackage(ctx, pkg.SHA256, pkg.Size); ferr != nil {
+						res.PackageError = string(errs.CodeOf(ferr))
+					}
+				}
+			}
 		}
 	}
 	if err := s.uploadAudit(ctx, st, res); err != nil {

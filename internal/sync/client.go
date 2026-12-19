@@ -275,3 +275,10 @@ type RecoveryReport struct {
 func (c *Client) ReportRecovery(ctx context.Context, r RecoveryReport) error {
 	return c.do(ctx, "POST", "/sync/v1/recovery/status", c.Credential, "", r, nil)
 }
+
+// FetchPackage downloads an organization package from the vault (R-25).
+func (c *Client) FetchPackage(ctx context.Context, sha256 string) ([]byte, error) {
+	var out []byte
+	err := c.do(ctx, "GET", "/sync/v1/packages/"+sha256, c.Credential, "", nil, &out)
+	return out, err
+}

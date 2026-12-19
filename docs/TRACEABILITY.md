@@ -184,3 +184,4 @@ as each phase begins. Handoff §25-37 acceptance criteria map 1:1 to new rows.
 | RS-2 | Protected anti-rollback value committed with policy activation | DB A12, R-26 | `recordProtectedSequence`, `Manager.ProtectedDir` | `TestProtectedAntiRollbackCommitted` | Done |
 | RV-1 | Recovery status report: state, reasons, counters only, advisory | R-26 | `BuildRecoveryReport`, `ReportRecovery` | `TestRecoveryReport`, `TestRecoveryRefusalDoesNotStopSync`, `TestRecoveryEdgeStates`, `TestRecoveryUnhealthyAndRemoteCode` | Done |
 | TC-1 | resource.trust_change: person only, org-controlled refused, audited | R-26 | `TrustChange`, `resource.trust_change` | `TestResourceMethodsEndToEnd` | Done |
+| PK-1 | Org vault package fetch wired in sync cycle (advisory) | R-25 | `PackageFetcher`, `FetchPackage`, `Syncer.Packages` | `TestRecoveryReport` (no crash) | Partial |

@@ -110,6 +110,12 @@ type Body struct {
 	Freshness            Freshness             `json:"freshness"`
 }
 
+// PackageRef is one organization package listed in a bundle (R-25).
+type PackageRef struct {
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
 // Payload is a resource declared by the bundle. Its hash is covered by the
 // bundle digest and therefore by the signature.
 type Payload struct {
@@ -140,6 +146,10 @@ type Bundle struct {
 	Scope              Scope     `json:"scope"`
 	Policy             Body      `json:"policy"`
 	ResourcePayloads   []Payload `json:"resource_payloads"`
+	// ResourcePackages lists the organization's signed packages that apply to
+	// this tenant (R-25). Each entry is fetched from /sync/v1/packages/{sha256}
+	// and installed as organization content.
+	ResourcePackages []PackageRef `json:"resource_packages"`
 	// TrustUpdates rotate or revoke the organization's signing keys (§12.6).
 	TrustUpdates []TrustUpdate `json:"trust_updates"`
 	Integrity    Integrity     `json:"integrity"`
