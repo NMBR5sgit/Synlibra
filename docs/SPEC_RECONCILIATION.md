@@ -802,7 +802,22 @@ Owner direction (2026-12-18, tentative): each organization has a vault in the Co
 5. **Failure.** A package that is missing, oversized, has the wrong digest or isn't org-signed is never installed. Any mandate it would have satisfied reports `mandatory_resource_unavailable`, as it does today.
 6. **Removal.** A package dropped from a later bundle archives its org resources. It never touches personal resources (SYNC 17.2).
 
-Recovery status (`/sync/v1/recovery/status`) stays undefined. The owner is unsure; possible link to the standing-rules recovery handled in the Compliance Engine. Revisit when that engine is designed.
+## R-26 Recovery state and the recovery status report (derived from the specs)
+
+`/sync/v1/recovery/status` reports Core's own recovery state to the organization. The endpoint table only names it, but the specs define the content:
+
+1. **States** (CORE API 7.1, CORE DB 13): `healthy`, `degraded`, `unhealthy` and `recovery_required`, plus the restore stage `recovery_validation` (DB restore step 8). Startup integrity failures enter a named degraded or recovery state, never silent operation (`CORE.SYSTEM.RECOVERY_REQUIRED`). They include: schema, migration checksums, integrity check, policy sequence moved backward, an active bundle that isn't verified, inconsistent machine identity, and a broken audit chain.
+2. **Restore** (DB 12, ARCH 23): restore into a temporary location, verify, switch atomically, start in recovery-validation mode, and resume only after validation. If a restore would move the policy sequence below the anti-rollback value held outside the database, authenticated resynchronization is required before org policy counts as current.
+3. **Report triggers:**
+   - entering or leaving `recovery_required`;
+   - a completed restore, with the restored and previously known policy sequences;
+   - a detected rollback;
+   - a reinstall that restored the existing identity (SYNC 8.4);
+   - renewal after a lapse that resumed sync without re-enrollment (HANDOFF 17).
+4. **Content:** state, cause code, the failed checks by name, restored and last known policy sequences, whether resync is required, and the audit position. Codes and counters only, as with health (R-24).
+5. **Subscription gating:** this is one of the minimum status operations still allowed while suspended (SYNC 23).
+
+Built together with restore in Phase 12.
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a
