@@ -791,9 +791,9 @@ Owner direction (2026-12-18): on an installation enrolled in an organization, or
 3. Health is advisory. A service that refuses it doesn't stop policy or audit flowing; the cycle result carries `HealthError` with the stable code.
 4. **Not implemented: `/sync/v1/recovery/status`.** The spec names the endpoint but defines no payload or trigger. Building one would mean inventing a protocol. It is recorded as an open question.
 5. **Not implemented: resource payload transfer.** The bundle declares `resource_payloads` (ID, digest, size), but the spec defines no endpoint to fetch them. Core enforces the declared digest against any delivered content (R-22) but has no way to fetch it yet. It is an open question.
-## R-25 (proposed) Organization vault and resource delivery
+## R-25 Organization vault and resource delivery (approved)
 
-Owner direction (2026-12-18, tentative): each organization has a vault in the Compliance Engine holding its resources, and bundles link to them through packages. Owner was unsure, so this is a proposal awaiting confirmation; nothing below is implemented yet.
+Owner decision (2026-12-18): each organization has a vault in the Compliance Engine holding its resources, and bundles link to them through packages. The refinements below were confirmed by the owner. Core's side is not implemented yet; it lands with Phase 12. The vault itself is Compliance Engine work.
 
 1. **Vault.** The Compliance Engine stores org resources as signed Synlibra packages (the existing package format). Each package is addressed by its SHA-256.
 2. **Package key.** Packages are signed by an org `package_publisher` key bound to the tenant, never by a policy key (policy keys sign policy only, as `EvaluateTrust` already enforces). The key is delivered through bundle `trust_updates` with a new role `package`, so it is authorized by the policy signer and can be rotated and revoked like the others.
