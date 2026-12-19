@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -711,4 +712,27 @@ func TestTrustUpdateLimitsAndRoleMatch(t *testing.T) {
 	wantReject(t, e.applySigned(rec, 2, 1, upd("revoke", "org-key-1", RoleRecovery)), errs.PolicyInvalid, ReasonTrustUpdate)
 	// A recovery key that is not a recovery key by role.
 	wantReject(t, e.applySigned(k1, 2, 1, upd("revoke", "rec-1", RolePolicy)), errs.PolicyInvalid, ReasonTrustUpdate)
+}
+
+func TestProtectedAntiRollbackCommitted(t *testing.T) {
+	dir := t.TempDir()
+	e := newEnv(t)
+	var got []int64
+	e.m.ProtectedDir = dir
+	e.m.RecordProtected = func(d string, seq int64) error { got = append(got, seq); return nil }
+	if err := e.applySigned(testKey{"org-key-1", nil, e.priv}, 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.applySigned(testKey{"org-key-1", nil, e.priv}, 2, 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != 1 || got[1] != 2 {
+		t.Fatalf("protected record %+v", got)
+	}
+	// A failing recorder fails the activation: the protected state must never
+	// silently fall behind the committed bundle.
+	e.m.RecordProtected = func(string, int64) error { return errors.New("disk full") }
+	if err := e.applySigned(testKey{"org-key-1", nil, e.priv}, 3, 2); err == nil {
+		t.Fatal("activation succeeded with a failing protected recorder")
+	}
 }

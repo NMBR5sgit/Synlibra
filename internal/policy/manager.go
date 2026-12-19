@@ -26,6 +26,13 @@ type Manager struct {
 	DB          *storage.DB
 	MachineID   string
 	CoreVersion string
+	// ProtectedDir, when set, receives the committed policy sequence in
+	// protected state outside the database (DB A12 anti-rollback), so a
+	// restore can never silently roll policy back.
+	ProtectedDir string
+	// RecordProtected, when set, records a committed policy sequence into
+	// ProtectedDir (tests inject it; default writes the file).
+	RecordProtected func(dir string, seq int64) error
 }
 
 // Verified is a bundle that passed every check.
@@ -252,6 +259,17 @@ func (m *Manager) Apply(ctx context.Context, raw []byte, signature string) (*Out
 		if err := tx.AppendAudit(ctx, &storage.AuditEvent{ID: ids.New(), MachineID: &m.MachineID, EventType: EventActivated, TargetType: &tt, TargetID: &b.ID,
 			Result: "success", Details: map[string]any{"sequence": b.Sequence, "policy_generation": gen, "digest": v.Digest, "signing_key_id": b.SigningKeyID, "trust_updates": len(v.updates)}}); err != nil {
 			return err
+		}
+		// The anti-rollback value is committed with the bundle. A failure here
+		// is not swallowed: the protected state must never fall behind.
+		if m.ProtectedDir != "" {
+			rec := m.RecordProtected
+			if rec == nil {
+				rec = recordProtectedSequence
+			}
+			if err := rec(m.ProtectedDir, b.Sequence); err != nil {
+				return err
+			}
 		}
 		out = &Outcome{BundleID: b.ID, Sequence: b.Sequence, PolicyGeneration: gen, FreshnessDeadline: deadline}
 		return nil

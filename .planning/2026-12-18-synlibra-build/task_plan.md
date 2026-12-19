@@ -35,11 +35,11 @@ Phase 6: package standard (.synpkg)
 ### Phase 9: Agent integration common contract
 - **Status:** pending
 ### Phase 10: Dashboard enrollment + policy sync (Core side + reference test server)
-- **Status:** pending
-### Phase 11: Dashboard admin/compliance
-- **Status:** pending
-### Phase 12: Hardening
-- **Status:** pending
+- **Status:** complete
+### Phase 11: Dashboard admin/compliance (separate repo: Synlibra-Compliance-Engine)
+- **Status:** pending (owner approved separate repo; local scaffold pushed e8efb6d)
+### Phase 12: Hardening (restore, recovery state + /sync/v1/recovery/status, trust-change method, org vault fetch R-25)
+- **Status:** in_progress
 
 ## Decisions Made
 

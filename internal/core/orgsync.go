@@ -64,7 +64,8 @@ func (i *Instance) Syncer(ctx context.Context, coreVersion string, httpc *http.C
 		return nil, err
 	}
 	return &orgsync.Syncer{DB: i.DB, Client: c, MachineID: i.Identity.MachineID, CoreVersion: coreVersion, MachineKey: key, CredDir: i.Config.DataDir,
-		Policy: &policy.Manager{DB: i.DB, MachineID: i.Identity.MachineID, CoreVersion: coreVersion}}, nil
+		Policy: &policy.Manager{DB: i.DB, MachineID: i.Identity.MachineID, CoreVersion: coreVersion,
+			ProtectedDir: i.Config.DataDir}}, nil
 }
 
 // SyncLoop synchronizes until ctx ends. A standalone installation returns

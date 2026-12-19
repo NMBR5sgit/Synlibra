@@ -183,6 +183,10 @@ func (d *DB) backupBeforeMigration(ctx context.Context, from int) (string, error
 	return dst, nil
 }
 
+// CheckIntegrityOnly runs SQLite's own integrity check (PRAGMA integrity_check)
+// and the foreign-key wiring check without touching anything else.
+func (d *DB) CheckIntegrityOnly(ctx context.Context) error { return integrityOn(ctx, d.w) }
+
 // VacuumInto writes a consistent, WAL-safe copy of the database to dst
 // (which must not exist).
 func (d *DB) VacuumInto(ctx context.Context, dst string) error { return d.vacuumInto(ctx, dst) }

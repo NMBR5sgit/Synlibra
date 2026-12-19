@@ -5,6 +5,10 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/NMBR5sgit/Synlibra/internal/canonjson"
@@ -214,4 +218,26 @@ func sameEnforceable(a, b *Bundle) bool {
 	}
 	ea, eb := enc(a), enc(b)
 	return ea != nil && bytes.Equal(ea, eb)
+}
+
+// recordProtectedSequence advances the protected anti-rollback value outside
+// the database (DB A12), so a restore can never silently roll policy back. It
+// is a var so tests can inject it.
+var recordProtectedSequence = func(dataDir string, seq int64) error {
+	cur := int64(0)
+	if b, err := os.ReadFile(filepath.Join(dataDir, "protected-state.json")); err == nil {
+		var v struct {
+			AntiRollback int64 `json:"anti_rollback_sequence"`
+		}
+		_ = json.Unmarshal(b, &v)
+		cur = v.AntiRollback
+	}
+	if seq <= cur {
+		return nil
+	}
+	tmp := filepath.Join(dataDir, "protected-state.json.tmp")
+	if err := os.WriteFile(tmp, []byte(fmt.Sprintf(`{"anti_rollback_sequence":%d}`+"\n", seq)), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dataDir, "protected-state.json"))
 }

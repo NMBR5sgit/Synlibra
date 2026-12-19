@@ -7,6 +7,7 @@
 //	synlibra-core serve   [-config file]
 //	synlibra-core backup  -dir D
 //	synlibra-core verify-backup -dir D
+//	synlibra-core restore -dir D
 //	synlibra-core signing-key-create -key-id K -publisher-id P -publisher-name N
 //	synlibra-core signing-key-show
 //	synlibra-core trust-add -key-id K -public-key B64 [-publisher-id P] [-valid-until T]
@@ -51,6 +52,7 @@ gc [-dry-run]         reclaim unreferenced blob content (30 min minimum grace; C
                         set an agent's capability level (1-3) after verifying its host integration
   backup -dir D         write a verified consistent backup (DB + blobs) to new dir D
   verify-backup -dir D  verify a backup without modifying it
+  restore -dir D        verified restore into this data directory (Core must be stopped)
   signing-key-create -key-id K -publisher-id P -publisher-name N
                         create the local package signing key (and trust it)
   signing-key-show      print the signing key's public key for distribution
@@ -237,6 +239,18 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return fail(stderr, err)
 		}
 		return printJSON(stdout, map[string]any{"status": "created", "manifest": m})
+	case "restore":
+		if *target == "" {
+			fmt.Fprintf(stderr, "%s requires -dir (the backup directory)\n", cmd)
+			return 2
+		}
+		// Core must be stopped: the data directory lock proves it.
+		res, err := core.Restore(ctx, core.RestoreOptions{Dir: *target, Confirm: cfg.DataDir,
+			Audit: nil})
+		if err != nil {
+			return fail(stderr, err)
+		}
+		return printJSON(stdout, map[string]any{"status": "restored", "restore": res})
 	case "serve":
 		inst, err := core.Open(ctx, cfg, core.OpenOptions{Log: log})
 		if err != nil {
