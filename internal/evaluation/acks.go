@@ -28,6 +28,12 @@ type Requirement struct {
 	ExceptionApplies bool
 }
 
+// BehaviorDisableOrg is the signed freshness behavior under which organization
+// rules stop applying once the policy expires (R-27). It equals
+// policy.AfterDisableOrg; the policy package imports evaluation, so the value
+// is repeated here and pinned by a test.
+const BehaviorDisableOrg = "disable_organization_rules"
+
 // Freshness is the offline status of the active organizational policy.
 type Freshness struct {
 	// Expired is true when the freshness deadline has passed.

@@ -42,9 +42,15 @@ const (
 	AfterBlockControlled = "block_controlled_operations"
 	AfterRequireReconn   = "require_reconnection"
 	AfterRestricted      = "restricted_state"
+	// AfterDisableOrg is the Standing Rules Database behavior (R-27): once
+	// freshness expires, organization rules stop applying and the machine
+	// keeps working with its own content. An organization opts in by signing
+	// it; every other behavior keeps its meaning.
+	AfterDisableOrg = "disable_organization_rules"
 )
 
-var afterBehaviors = map[string]bool{AfterPolicyDefined: true, AfterContinue: true, AfterBlockControlled: true, AfterRequireReconn: true, AfterRestricted: true}
+var afterBehaviors = map[string]bool{AfterPolicyDefined: true, AfterContinue: true, AfterBlockControlled: true, AfterRequireReconn: true, AfterRestricted: true,
+	AfterDisableOrg: true}
 
 // Scope limits which machines, teams and people a bundle applies to. Empty
 // lists mean "no restriction on that dimension" (the organization).

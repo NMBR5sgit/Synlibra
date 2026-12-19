@@ -393,6 +393,11 @@ func (e *Engine) evaluateRequirements(ctx context.Context, q storage.Q, c resour
 			return nil
 		case err != nil:
 			return err
+		case f.Expired && f.Behavior == BehaviorDisableOrg:
+			// Organization rules are off (stage 4c): no requirement applies,
+			// and the result says so rather than looking unrestricted.
+			sel.out.Errors = append(sel.out.Errors, Error{Code: ErrPolicyStale, Message: "organizational policy freshness has expired; organization rules are not applied until the next synchronization"})
+			return nil
 		case f.Expired && f.Behavior == "continue_with_restrictions":
 			sel.out.Errors = append(sel.out.Errors, Error{Code: ErrPolicyStale, Message: "organizational policy freshness has expired; reconnect to synchronize"})
 		case f.Expired:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NMBR5sgit/Synlibra/internal/authorization"
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
@@ -174,5 +175,45 @@ func TestOrganizationRestrictions(t *testing.T) {
 	pol.Restrictions = []Restriction{{ID: "bad", ResourceIDs: []string{org.ResourceID}}}
 	if r = e.eval(own, Request{}); !has(r.ConditionalResources, org.ResourceID) {
 		t.Fatal("organization content restricted")
+	}
+}
+
+// freshOrg is an organizational policy source with a freshness state.
+type freshOrg struct {
+	orgSource
+	f Freshness
+}
+
+func (s freshOrg) Freshness(context.Context, storage.Q, time.Time) (Freshness, error) {
+	return s.f, nil
+}
+
+// TestExpiredPolicyDisablesOrgRules is R-27 item 5, the Standing Rules
+// Database behavior: once freshness expires under disable_organization_rules,
+// organization content and mandates stop applying and local content keeps
+// working. Every other expiry behavior keeps organization content.
+func TestExpiredPolicyDisablesOrgRules(t *testing.T) {
+	e := newEnv(t)
+	own := e.own()
+	org := e.create(own, ruleDoc("Org", 1, 1, always, "", `[]`), "")
+	e.setTrust(org.ResourceID, "organization_trusted")
+	local := e.create(own, factDoc("Local", "", `[]`), `{"tier":2,"matching":`+match(always)+`}`)
+	pol := &OrgPolicy{Mandates: []Mandate{{ResourceID: org.ResourceID}}, PayloadHashes: map[string]string{}}
+
+	e.eng.Requirements = freshOrg{orgSource{pol}, Freshness{Expired: false, Behavior: BehaviorDisableOrg}}
+	if r := e.eval(own, Request{}); !has(r.MandatoryResources, org.ResourceID) {
+		t.Fatalf("fresh policy must apply org rules: %+v", r.Omissions)
+	}
+	e.eng.Requirements = freshOrg{orgSource{pol}, Freshness{Expired: true, Behavior: "continue_with_restrictions"}}
+	if r := e.eval(own, Request{}); !has(r.MandatoryResources, org.ResourceID) {
+		t.Fatalf("other behaviors keep org rules: %+v", r.Omissions)
+	}
+	e.eng.Requirements = freshOrg{orgSource{pol}, Freshness{Expired: true, Behavior: BehaviorDisableOrg}}
+	r := e.eval(own, Request{})
+	if has(r.MandatoryResources, org.ResourceID) || omission(r, org.ResourceID) != OmitOrgExpired {
+		t.Fatalf("org rule still applies: m=%s %+v", ids_(r.MandatoryResources), r.Omissions)
+	}
+	if !has(r.ConditionalResources, local.ResourceID) || r.Status != rules.StatusComplete || !hasError(r, ErrPolicyStale, "") {
+		t.Fatalf("local content and notice: %s %s %+v", r.Status, ids_(r.ConditionalResources), r.Errors)
 	}
 }

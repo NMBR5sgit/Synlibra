@@ -170,6 +170,9 @@ const (
 	OmitSuperseded        = "superseded"
 	OmitOverridden        = "overridden_by_higher_authority"
 	OmitRestricted        = "restricted_by_organization"
+	// OmitOrgExpired: the organization's policy freshness expired and the
+	// signed behavior is disable_organization_rules (R-27).
+	OmitOrgExpired        = "organization_policy_expired"
 	OmitUntrustedConflict = "unresolved_untrusted_conflict"
 )
 

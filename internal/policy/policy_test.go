@@ -15,6 +15,7 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/authorization"
 	"github.com/NMBR5sgit/Synlibra/internal/clock"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/evaluation"
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
@@ -792,5 +793,13 @@ func TestProtectedAntiRollbackCommitted(t *testing.T) {
 	e.m.RecordProtected = func(string, int64) error { return errors.New("disk full") }
 	if err := e.applySigned(testKey{"org-key-1", nil, e.priv}, 3, 2); err == nil {
 		t.Fatal("activation succeeded with a failing protected recorder")
+	}
+}
+
+// TestDisableOrgBehaviorPinned keeps the evaluation package's copy of the signed
+// behavior value equal to the policy package's (R-27 item 5).
+func TestDisableOrgBehaviorPinned(t *testing.T) {
+	if evaluation.BehaviorDisableOrg != AfterDisableOrg || !afterBehaviors[AfterDisableOrg] {
+		t.Fatalf("drift: %q vs %q", evaluation.BehaviorDisableOrg, AfterDisableOrg)
 	}
 }

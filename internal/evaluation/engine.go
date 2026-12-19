@@ -360,6 +360,21 @@ func (e *Engine) evaluate(ctx context.Context, q storage.Q, c resources.Caller, 
 	if err != nil {
 		return nil, err
 	}
+	// Stage 4c: an expired policy whose signed behavior is
+	// disable_organization_rules switches organization rules off (R-27).
+	if e.orgRulesOff(ctx, q) {
+		pol = nil
+		kept := cands[:0:0]
+		for _, k := range cands {
+			if !orgAuthority(k.authority) {
+				kept = append(kept, k)
+				continue
+			}
+			delete(byID, k.res.ID)
+			out.Omissions = append(out.Omissions, Omission{ResourceID: k.res.ID, Tier: k.tier, Reason: OmitOrgExpired})
+		}
+		cands = kept
+	}
 	cands = e.applyRestrictions(pol, cands, sel)
 	e.applyMandates(pol, sel)
 	// Stage 5: every applicable Tier 1 rule, no ranking (MATCH §8.1).
@@ -704,6 +719,19 @@ func excludedBy(out *Result, excluded map[string]bool, k *cand) bool {
 		return false
 	}
 	return true
+}
+
+// orgRulesOff reports whether organization rules are switched off right now:
+// freshness has expired and the active bundle's signed behavior is
+// disable_organization_rules. An unreadable or missing policy is never "off":
+// it blocks at stage 9 instead.
+func (e *Engine) orgRulesOff(ctx context.Context, q storage.Q) bool {
+	fs, ok := e.Requirements.(FreshnessSource)
+	if !ok {
+		return false
+	}
+	f, err := fs.Freshness(ctx, q, e.clock.Now())
+	return err == nil && f.Expired && f.Behavior == BehaviorDisableOrg
 }
 
 func (e *Engine) orgPolicy(ctx context.Context, q storage.Q, human string) (*OrgPolicy, error) {
