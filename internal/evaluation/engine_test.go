@@ -25,7 +25,7 @@ import (
 var ctx = context.Background()
 
 type env struct {
-	t                   *testing.T
+	t                   testing.TB
 	path                string
 	db                  *storage.DB
 	clk                 *clock.Fake
@@ -34,7 +34,7 @@ type env struct {
 	sys, owner, machine string
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t testing.TB) *env {
 	t.Helper()
 	dir := t.TempDir()
 	clk := clock.NewFake(time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC))
@@ -121,7 +121,7 @@ func (e *env) agent(user string, level int, perms ...string) resources.Caller {
 	return resources.Caller{Subject: authorization.Subject{PrincipalID: p, AgentInstanceID: inst, MachineID: e.machine}}
 }
 
-func decode(t *testing.T, s string) any {
+func decode(t testing.TB, s string) any {
 	t.Helper()
 	v, err := canonjson.Decode([]byte(s), 0)
 	if err != nil {
@@ -219,7 +219,7 @@ func (e *env) eval(c resources.Caller, req Request) *Result {
 	return r
 }
 
-func reqCtx(t *testing.T, js string) map[string]any {
+func reqCtx(t testing.TB, js string) map[string]any {
 	t.Helper()
 	m, _ := decode(t, js).(map[string]any)
 	return m

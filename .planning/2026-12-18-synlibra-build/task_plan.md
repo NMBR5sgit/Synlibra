@@ -10,7 +10,7 @@ See "Current Phase". Each phase: implement -> test -> fix -> regression (`go tes
 
 ## Current Phase
 
-Phase 12 (hardening) — 12a restore, 12b recovery status, 12c trust_change, 12d org vault hook, 12e org vault fetch+install all pushed. Remaining: concurrency/failure-injection/performance hardening, then R-25 §6 removal follow-up (separate focused work).
+Phase 12 (hardening) COMPLETE — 12a–12e plus batch 1 (health policy currency, vault-outage retry, v3→v5 upgrade test, doc corruption repair, doc refresh; a26e08c/852f42f/a3f18f3) and batch 2 (audit-chain concurrency test, INV-5 benchmarks in internal/evaluation + internal/rules; regression 272/0). CI (pre-existing workflow) will confirm platform builds + race on GitHub. Next: R-25 §6 removal/archival follow-up (separate focused work), then bundle storage/client restrictions + enforcement settings.
 
 ## Phases
 
@@ -39,7 +39,7 @@ Phase 12 (hardening) — 12a restore, 12b recovery status, 12c trust_change, 12d
 ### Phase 11: Dashboard admin/compliance (separate repo: Synlibra-Compliance-Engine)
 - **Status:** pending (owner approved separate repo; local scaffold pushed e8efb6d)
 ### Phase 12: Hardening (restore, recovery state + /sync/v1/recovery/status, trust-change method, org vault R-25)
-- **Status:** in_progress (12a–12e done and pushed: 23e0693, 536a135, 61c64d3, 1c25e08, 7eebc36; remaining: concurrency/failure-injection/performance)
+- **Status:** complete (12a–12e: 23e0693, 536a135, 61c64d3, 1c25e08, 7eebc36; batch 1: a26e08c, 852f42f, a3f18f3; batch 2: audit concurrency + INV-5 benchmarks, this commit)
 
 ## Decisions Made
 

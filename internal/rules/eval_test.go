@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func matchDoc(t *testing.T, expr string) any {
+func matchDoc(t testing.TB, expr string) any {
 	t.Helper()
 	dec := json.NewDecoder(strings.NewReader(`{"language":"synlibra.match","version":"1.0.0","expression":` + expr + `}`))
 	dec.UseNumber()
@@ -21,7 +21,7 @@ func matchDoc(t *testing.T, expr string) any {
 	return v
 }
 
-func ctxOf(t *testing.T, js string) *Context {
+func ctxOf(t testing.TB, js string) *Context {
 	t.Helper()
 	var in map[string]any
 	dec := json.NewDecoder(strings.NewReader(js))

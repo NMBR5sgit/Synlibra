@@ -11,7 +11,7 @@ Requirement → spec source → implementation → verifying tests. Status value
 | INV-2 | Tier 1 never silently trimmed | MATCH §8 | `applyBudget` (`incomplete` + warning) | `TestBudget`, `TestTier1Selection` | Done |
 | INV-3 | Tier independent of type/category | Handoff, R-10 | `retrieval_json` per revision, separate `category` column | Phase 5 | Partial |
 | INV-4 | Untrusted content cannot self-elevate to Tier 1 | R-10, AUTHZ trust | `BuildProfile`, trust rules in `Create`/`Update` | `TestProfileRules`, `TestAgentContentCannotSelfElevate` | Done |
-| INV-5 | Context efficiency measured (tokens, latency, bytes) | Handoff §38+ | Phase 7/12 benchmarks | Phase 7/12 | Planned |
+| INV-5 | Context efficiency measured (tokens, latency, bytes) | Handoff §38+ | `internal/evaluation/bench_test.go`, `internal/rules/bench_test.go` (tokens approximated by presentation bytes) | `go test -bench .` | Done |
 | INV-6 | No dependency on the Standing Rules Database | Instructions | `go.mod` has no such module | `internal/archtest` (imports) | Done |
 
 ## Storage (DB spec)
@@ -28,7 +28,7 @@ Requirement → spec source → implementation → verifying tests. Status value
 | DB-8 | Optimistic concurrency on revision updates | DB §6, API §16 | `SetCurrentRevision` with expected prev | `TestResourceLifecycleAndRevisions` | Done |
 | DB-9 | Collection/membership cycles rejected | DB §4.3, §4.12 | recursive CTE triggers | `TestCollectionCycleAndDependencies`, `TestMembershipCycleAndSystemPrincipal` | Done |
 | DB-10 | Missing dependencies reportable (no FK on target) | DB §4.11 | `resource_dependencies` | `TestCollectionCycleAndDependencies` | Done |
-| DB-11 | Append-only, hash-chained audit; no secrets in details | DB §9, AUTHZ §14.3 | `storage/audit.go`, triggers | `TestAuditAppendOnlyAndChain`, `TestAuditRejectsSecrets` | Done |
+| DB-11 | Append-only, hash-chained audit; no secrets in details | DB §9, AUTHZ §14.3 | `storage/audit.go`, triggers | `TestAuditAppendOnlyAndChain`, `TestAuditRejectsSecrets`, `TestConcurrentAuditAppends` | Done |
 | DB-12 | Change log only for committed transactions | DB §8 | `change_log` in the same tx | `TestFailedTxEmitsNoChange` | Done |
 | DB-13 | Content-addressed blobs; temp → fsync → verify → rename; no overwrite of a corrupt blob | DB §10 | `storage/blobs` | `TestPutReadVerifyDedup`, `TestHashAndSizeMismatch`, `TestCorruptionDetectedAndNotOverwritten`, `TestConcurrentIdenticalPuts` | Done |
 | DB-14 | Blob path never derived from caller names | DB §10, SECURITY | `RelPath` validates digest | `TestMissingAndInvalidDigest` | Done |

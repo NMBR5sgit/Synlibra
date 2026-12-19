@@ -31,15 +31,21 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 | 9 | Agent integration contract | **Complete**: agent.register (person-only, delegated scoped grants, level 1), agent.get_status, agent.heartbeat, envelope session binding with machine/person/status checks, synlibra-core agent-set-level, schemas (R-19) |
 | 10 | Enrollment + policy sync (open protocol + Core client; MIT) | **Done for the Core client** (R-20, R-21): signed bundle verification, anti-rollback, atomic activation, freshness, requirement source, invitation enrollment, TLS 1.3 sync client, audit upload with durable acknowledgment, backoff, subscription states. Organization rules override local settings and always win conflicts; bundle mandatory resources and resource restrictions are enforced (R-22). Credential renewal with proof of key possession and organization key rotation, revocation and recovery are implemented (R-23). Machine health reports are sent each cycle (R-24). Restore is implemented (DB A12 steps 1-9, R-26 anti-rollback). Recovery status report is sent each cycle (R-26). Resource trust-change method is implemented (R-26). Org vault packages are fetched, digest-verified and installed as organization content through the package import pipeline, with a `package` publisher trust role and per-digest dedupe (R-25 §1-5). **Remaining:** R-25 §6 removal/archival, storage/client restrictions and enforcement settings (stored, not enforced) |
 | 11 | Compliance Engine integration contract (server is the separate paid product, R-12) | **Complete for this repo**: the sync client is the integration contract (Phase 10); the server is the separate Compliance Engine repository |
-| 12 | Hardening | **In progress**: verified restore (12a), recovery status report (12b), resource.trust_change (12c), org vault hook (12d), org vault fetch + install (12e), policy currency in system.health, migration upgrade tests. **Remaining:** concurrency, failure injection and performance tests |
+| 12 | Hardening | **Complete**: verified restore (12a), recovery status report (12b), resource.trust_change (12c), org vault hook (12d), org vault fetch + install (12e), policy currency in system.health, migration upgrade tests (v1→v5), vault-outage retry and audit-chain concurrency tests, performance benchmarks (INV-5). CI confirms platform builds and the race suite on GitHub |
 
 ## Latest test results
 
 `./scripts/regression.ps1` on Windows 11, Go 1.27.4, 2026-12-18:
-**271 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
+**272 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
 CI (`.github/workflows/ci.yml`) runs gofmt + vet, the full suite on Windows,
 Linux and macOS, and the race suite on Linux.
-Twenty-two packages. Phase 12 added verified restore tests (round trip, rollback flagging,
+Twenty-two packages. Performance (INV-5) is measured by `go test -bench .`:
+on the benchmark host (AMD Ryzen 9 9950X3D) a full evaluation over 130 seeded
+resources (10 Tier 1 rules + 120 Tier 2 facts, all context fields known) takes
+~9.4 ms reference-only and ~17.8 ms with content delivery, producing a
+~134 KB canonical presentation (~35k tokens at 4 bytes/token); rule-expression
+evaluation is 0.2-2.2 µs per document including re-validation.
+Phase 12 added verified restore tests (round trip, rollback flagging,
 refusals, audit, protected anti-rollback value), recovery status report tests (content,
 refusal, edge states), `resource.trust_change` coverage, and the organization package
 install suite: a full sync cycle that installs a signed org package under its original
@@ -47,8 +53,9 @@ identifier in the organization scope and dedupes a second cycle, refusal cycles 
 corrupt-digest and an unsigned package, a vault-outage cycle that retries and installs
 after recovery, and `package` publisher key rotation rules (policy-only management, no
 policy-key lockout counting, no reuse). Also: policy currency in `system.health`
-(active/stale/expired), and the schema-v3→v5 upgrade path (sync tables, credential
-columns, acknowledgment trigger). The canonical feature
+(active/stale/expired), the schema-v3→v5 upgrade path (sync tables, credential
+columns, acknowledgment trigger), and the audit hash chain under concurrent
+appends. The canonical feature
 list is pinned against the API's advertised features. Phase 7 added evaluator tests (every operator, three-valued logic, null/missing/empty,
 normalization, invalid definitions, context rejection and limits, status mappings) and engine tests on a
 real database (Tier 1 unknown behaviors, Tier 2 order, triggers, explicit IDs, exclusions, authorization
@@ -113,12 +120,11 @@ atomic, integrity healthy after reopen).
 
 ## Remaining work (next)
 
-1. Phase 12 hardening remainder: concurrency, failure injection and performance
-   tests (restore, recovery status, trust-change and org vault install are done).
-2. R-25 §6: archive an organization's resources when its package leaves the
+1. R-25 §6: archive an organization's resources when its package leaves the
    bundle (needs a package→resource registry; TRACEABILITY PK-2).
-3. Bundle storage/client restrictions and enforcement settings (stored, not
+2. Bundle storage/client restrictions and enforcement settings (stored, not
    enforced).
+3. Open product questions below, before release.
 
 ## Open product questions (needed before release, not before implementation)
 

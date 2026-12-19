@@ -206,6 +206,49 @@ func TestAuditAppendOnlyAndChain(t *testing.T) {
 	}
 }
 
+// TestConcurrentAuditAppends proves the audit chain survives concurrent
+// appends: the single writer connection serializes transactions and the
+// UNIQUE sequence constraint makes any race fail loudly instead of forking
+// the chain. The chain verifies intact and the sequence is contiguous.
+func TestConcurrentAuditAppends(t *testing.T) {
+	d, _ := openTemp(t)
+	ctx := context.Background()
+	const workers, each = 8, 25
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var failures []error
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < each; i++ {
+				err := d.WithTx(ctx, func(tx *Tx) error {
+					return tx.AppendAudit(ctx, &AuditEvent{EventType: "test.concurrent", Result: "informational", Details: map[string]any{"w": w, "i": i}})
+				})
+				if err != nil {
+					mu.Lock()
+					failures = append(failures, err)
+					mu.Unlock()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if len(failures) > 0 {
+		t.Fatalf("concurrent append failed: %v", failures[0])
+	}
+	if bad, err := d.Read().VerifyAuditChain(ctx); err != nil || bad != 0 {
+		t.Fatalf("chain broken at %d: %v", bad, err)
+	}
+	var n int
+	if err := d.Read().q.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_events").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != workers*each {
+		t.Fatalf("events %d, want %d", n, workers*each)
+	}
+}
+
 func TestAuditRejectsSecrets(t *testing.T) {
 	d, _ := openTemp(t)
 	ctx := context.Background()
