@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/NMBR5sgit/Synlibra/internal/authorization"
+	"github.com/NMBR5sgit/Synlibra/internal/policy"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
@@ -123,7 +124,7 @@ func (i *Instance) openAuthorization(ctx context.Context, o OpenOptions) error {
 	}
 	i.audit = newDenialAuditor(i.DB, i.Log)
 	i.Authz = authorization.New(authorization.Options{Clock: o.Clock, SystemPrincipalID: i.Identity.SystemPrincipalID,
-		LocalMachineID: i.Identity.MachineID, OnDecision: i.audit.record})
+		LocalMachineID: i.Identity.MachineID, Restrictions: policy.Source{}, OnDecision: i.audit.record})
 	return nil
 }
 

@@ -217,3 +217,32 @@ func TestExpiredPolicyDisablesOrgRules(t *testing.T) {
 		t.Fatalf("local content and notice: %s %s %+v", r.Status, ids_(r.ConditionalResources), r.Errors)
 	}
 }
+
+// lockOrg is an organizational source with the kill switch engaged or not.
+type lockOrg struct {
+	orgSource
+	text string
+}
+
+func (s lockOrg) Lockdown(context.Context, storage.Q) (string, error) { return s.text, nil }
+
+// TestLockdownDeliversOnlyTheLockdownRule is the evaluation half of the kill
+// switch (R-27 item 3): while engaged nothing is delivered, mandates included,
+// and the result is blocked with the organization's rule text.
+func TestLockdownDeliversOnlyTheLockdownRule(t *testing.T) {
+	e := newEnv(t)
+	own := e.own()
+	rule := e.create(own, ruleDoc("Local", 1, 1, always, "", `[]`), "")
+	e.eng.Requirements = lockOrg{orgSource{&OrgPolicy{}}, ""}
+	if r := e.eval(own, Request{}); !has(r.MandatoryResources, rule.ResourceID) || r.Status != rules.StatusComplete {
+		t.Fatalf("switch off: %s %+v", r.Status, r.Errors)
+	}
+	e.eng.Requirements = lockOrg{orgSource{&OrgPolicy{}}, "STOP: incident."}
+	r := e.eval(own, Request{})
+	if r.Status != rules.StatusBlocked || len(r.MandatoryResources) != 0 || len(r.ConditionalResources) != 0 || !hasError(r, ErrLockdown, "") {
+		t.Fatalf("switch on: %s m=%s %+v", r.Status, ids_(r.MandatoryResources), r.Errors)
+	}
+	if r.Errors[0].Message != "STOP: incident." {
+		t.Fatalf("rule text: %q", r.Errors[0].Message)
+	}
+}

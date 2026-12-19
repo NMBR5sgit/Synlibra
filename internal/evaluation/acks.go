@@ -34,6 +34,13 @@ type Requirement struct {
 // is repeated here and pinned by a test.
 const BehaviorDisableOrg = "disable_organization_rules"
 
+// LockdownSource is implemented by sources backed by signed organizational
+// policy. It returns the rule text while the organization's kill switch is
+// engaged, or "" (R-27 item 3).
+type LockdownSource interface {
+	Lockdown(ctx context.Context, q storage.Q) (string, error)
+}
+
 // Freshness is the offline status of the active organizational policy.
 type Freshness struct {
 	// Expired is true when the freshness deadline has passed.

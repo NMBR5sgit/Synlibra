@@ -309,6 +309,18 @@ func (e *Engine) evaluate(ctx context.Context, q storage.Q, c resources.Caller, 
 		out.Delivery.Budget = &b
 	}
 
+	// Stage 3b: the organization kill switch (R-27). Nothing but the lockdown
+	// rule is delivered, whatever else would have matched.
+	if ls, ok := e.Requirements.(LockdownSource); ok {
+		text, lerr := ls.Lockdown(ctx, q)
+		if lerr != nil {
+			return nil, lerr
+		}
+		if text != "" {
+			out.fail(rules.StatusBlocked, Error{Code: ErrLockdown, Message: text})
+			return out, nil
+		}
+	}
 	// Stage 4: authoritative state.
 	if out.ChangeSequence, err = q.LatestChangeSequence(ctx); err != nil {
 		return nil, err

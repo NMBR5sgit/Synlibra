@@ -26,6 +26,8 @@ var (
 	_ evaluation.RequirementSource = Source{}
 	_ evaluation.FreshnessSource   = Source{}
 	_ evaluation.OrgPolicySource   = Source{}
+	_ evaluation.LockdownSource    = Source{}
+	_ authorization.Restrictions   = Source{}
 )
 
 // Requirements implements evaluation.RequirementSource.
@@ -156,4 +158,55 @@ func (Source) OrgPolicy(ctx context.Context, q storage.Q, human string) (*evalua
 		out.PayloadHashes[p.ResourceID] = p.SHA256
 	}
 	return out, nil
+}
+
+// activeLockdown returns the kill-switch rule text of the active bundle, or
+// "". A standalone installation, or one with no readable bundle, has none:
+// an unreadable policy is reported by the requirement stage instead.
+func activeLockdown(ctx context.Context, q storage.Q) (string, error) {
+	st, err := q.GetPolicyState(ctx)
+	if err != nil || st.OrganizationID == nil {
+		return "", err
+	}
+	pb, err := q.ActivePolicyBundle(ctx)
+	if err != nil || pb == nil {
+		return "", err
+	}
+	b, _, err := Parse([]byte(pb.ManifestJSON))
+	if err != nil || b.Policy.Lockdown == nil || !b.Policy.Lockdown.Active {
+		return "", nil
+	}
+	if t := b.Policy.Lockdown.RuleText; t != "" {
+		return t, nil
+	}
+	return DefaultLockdownText, nil
+}
+
+// Lockdown implements evaluation.LockdownSource.
+func (Source) Lockdown(ctx context.Context, q storage.Q) (string, error) {
+	return activeLockdown(ctx, q)
+}
+
+// lockedPermissions are the operations frozen while the kill switch is
+// engaged: every write to local resources (R-27 item 3). Reads, exports,
+// acknowledgments and the system principal's policy sync stay available, so
+// the organization can lift the lockdown with a later bundle.
+var lockedPermissions = map[string]bool{
+	"resource.create": true, "resource.import": true, "resource.revise": true, "resource.activate": true,
+	"resource.deactivate": true, "resource.archive": true, "resource.delete": true, "resource.restore": true,
+	"resource.quarantine": true, "resource.release_quarantine": true, "resource.change_trust": true,
+	"resource.manage_permissions": true, "dependency.manage": true, "collection.manage": true,
+}
+
+// Evaluate implements authorization.Restrictions: it blocks the frozen
+// permissions while the kill switch is engaged.
+func (Source) Evaluate(ctx context.Context, q storage.Q, _ *authorization.Context, p *authorization.Permission, _ *storage.Resource, _ authorization.Scope) (authorization.Outcome, string, error) {
+	if !lockedPermissions[p.Name] {
+		return "", "", nil
+	}
+	text, err := activeLockdown(ctx, q)
+	if err != nil || text == "" {
+		return "", "", err
+	}
+	return authorization.PolicyBlocked, "organization_lockdown", nil
 }

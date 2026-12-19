@@ -269,6 +269,9 @@ const (
 	ErrAcknowledgment       = "acknowledgment_required"
 	ErrPolicyUnavailable    = "policy_unavailable"
 	ErrPolicyStale          = "policy_stale"
+	// ErrLockdown: the organization engaged its kill switch; nothing but the
+	// lockdown rule (this error's message) is delivered.
+	ErrLockdown = "organization_lockdown"
 	// ErrOrgOverride reports that a caller or local setting tried to remove
 	// organization content and was overridden (R-22). Informational.
 	ErrOrgOverride           = "overridden_by_organization"

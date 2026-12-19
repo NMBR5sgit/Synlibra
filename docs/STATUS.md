@@ -129,7 +129,7 @@ atomic, integrity healthy after reopen).
    enforced).
 3. R-27 follow-ups (owner: rules behave like the Standing Rules Database):
    withdrawn org rules are archived (item 4, DONE), expiry turns org (item 5, DONE as an opt-in bundle behavior)
-   rules off (item 5), and the kill switch (item 3).
+   rules off (item 5, DONE), and the kill switch (item 3, Core half DONE; see the reminder below).
 4. **REMINDER - kill switch, the Compliance Engine half.** Core will only get
    the lockdown field in the signed bundle, its enforcement (evaluation returns
    only the lockdown rule, local writes frozen until a bundle lifts it) and its

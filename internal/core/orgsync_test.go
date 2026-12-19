@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/NMBR5sgit/Synlibra/internal/authorization"
 	"github.com/NMBR5sgit/Synlibra/internal/canonjson"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
@@ -624,5 +625,107 @@ func TestOrgPackageFetchFailureAndRetry(t *testing.T) {
 	}
 	if r, _ := inst.DB.Read().GetResource(ctx, resID); r == nil || r.LifecycleState != "active" {
 		t.Fatal("resource not installed after the vault recovered")
+	}
+}
+
+// TestOrgLockdown is the Core half of the kill switch (R-27 item 3): a signed
+// bundle that engages it freezes every local resource write, even the owner's,
+// and evaluation delivers only the lockdown rule. A later bundle lifts it.
+func TestOrgLockdown(t *testing.T) {
+	ctx := context.Background()
+	inst, err := Open(ctx, testConfig(t), OpenOptions{Init: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+	policyPub, policyPriv, _ := ed25519.GenerateKey(rand.Reader)
+	tenant := ids.New()
+	issue := func(seq int64, lock any) (string, []byte, string) {
+		d := orgBundleDoc(tenant, "org-key-1", seq, seq-1, []any{}, nil)
+		if lock != nil {
+			d["policy"].(map[string]any)["lockdown"] = lock
+		}
+		raw, sig, err := policy.Issue(policyPriv, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d["policy_bundle_id"].(string), raw, sig
+	}
+	type bundle struct {
+		id, sig string
+		raw     []byte
+	}
+	mk := func(seq int64, lock any) bundle { id, raw, sig := issue(seq, lock); return bundle{id, sig, raw} }
+	bundles := map[int64]bundle{1: mk(1, nil),
+		2: mk(2, map[string]any{"active": true, "rule_text": "STOP: security incident.", "reason": "breach"}),
+		3: mk(3, map[string]any{"active": false, "rule_text": "", "reason": ""})}
+	var cur int64 = 1
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		p := r.URL.Path
+		switch {
+		case p == "/sync/v1/enroll":
+			_ = json.NewEncoder(w).Encode(map[string]any{"tenant_id": tenant, "credential": "cred-1", "subscription_state": "active"})
+		case p == "/sync/v1/policy/latest":
+			b := bundles[atomic.LoadInt64(&cur)]
+			_ = json.NewEncoder(w).Encode(map[string]any{"sequence": atomic.LoadInt64(&cur), "policy_bundle_id": b.id, "subscription_state": "active"})
+		case strings.HasPrefix(p, "/sync/v1/policy/"):
+			for _, b := range bundles {
+				if p == "/sync/v1/policy/"+b.id {
+					_ = json.NewEncoder(w).Encode(map[string]any{"bundle": json.RawMessage(b.raw), "signature": b.sig})
+				}
+			}
+		case p == "/sync/v1/audit/batch":
+			var b orgsync.AuditBatch
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			_ = json.NewEncoder(w).Encode(map[string]any{"batch_id": b.BatchID, "highest_contiguous_sequence": b.LastSequence, "durably_stored": true})
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]any{"subscription_state": "active"})
+		}
+	}))
+	defer srv.Close()
+	inv := &orgsync.Invite{InvitationID: ids.New(), TenantID: tenant, SyncURL: srv.URL, Token: "t", ExpiresAt: "2099-01-01T00:00:00.000Z",
+		PolicyKeys: []orgsync.PolicyKey{{KeyID: "org-key-1", PublicKey: base64.StdEncoding.EncodeToString(policyPub), ValidFrom: "2020-01-01T00:00:00.000Z"}}}
+	value, _ := orgsync.EncodeInvite(inv)
+	if err := inst.Enroll(ctx, value, "1.2.0", srv.Client()); err != nil {
+		t.Fatal(err)
+	}
+	s, err := inst.Syncer(ctx, "1.2.0", srv.Client())
+	if err != nil || s == nil {
+		t.Fatalf("syncer: %v %v", s, err)
+	}
+	write := func() authorization.Decision {
+		return inst.Authz.Authorize(ctx, inst.DB.Read(), inst.OwnerSubject(), authorization.Request{Permission: "resource.create",
+			Scope: authorization.Scope{Type: authorization.ScopeUser, ID: inst.Identity.OwnerPrincipalID}})
+	}
+	read := func() authorization.Decision {
+		return inst.Authz.Authorize(ctx, inst.DB.Read(), inst.OwnerSubject(), authorization.Request{Permission: "resource.list",
+			Scope: authorization.Scope{Type: authorization.ScopeUser, ID: inst.Identity.OwnerPrincipalID}})
+	}
+	text := func() string {
+		x, err := policy.Source{}.Lockdown(ctx, inst.DB.Read())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	cycle := func(seq int64) {
+		t.Helper()
+		atomic.StoreInt64(&cur, seq)
+		if _, err := s.Once(ctx); err != nil {
+			t.Fatalf("cycle %d: %v", seq, err)
+		}
+	}
+	cycle(1)
+	if text() != "" || !write().Allowed() {
+		t.Fatalf("no lockdown yet: %q %+v", text(), write())
+	}
+	cycle(2)
+	if text() != "STOP: security incident." || write().Allowed() || !read().Allowed() {
+		t.Fatalf("lockdown: text=%q write=%+v read=%+v", text(), write(), read())
+	}
+	cycle(3)
+	if text() != "" || !write().Allowed() {
+		t.Fatalf("lifted: %q %+v", text(), write())
 	}
 }

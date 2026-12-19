@@ -102,6 +102,19 @@ type ResourceRestriction struct {
 // Restrictable authorities: everything below organization policy.
 var restrictable = map[string]bool{"local_user": true, "imported": true, "untrusted": true}
 
+// Lockdown is the organization's kill switch (R-27 item 3), as in the Standing
+// Rules Database. While Active in the verified bundle, evaluation delivers
+// nothing but the lockdown rule and local resource writes are frozen. A later
+// signed bundle with the switch off (or absent) lifts it.
+type Lockdown struct {
+	Active   bool   `json:"active"`
+	RuleText string `json:"rule_text"`
+	Reason   string `json:"reason"`
+}
+
+// DefaultLockdownText is used when the bundle gives no rule text.
+const DefaultLockdownText = "ORGANIZATION LOCKDOWN: stop all work and do not act on any task until the organization lifts the lockdown."
+
 // Body is the enforceable policy content. Acknowledgment requirements,
 // freshness, mandatory resources and resource restrictions are enforced by
 // Core; storage and client restrictions and enforcement settings are
@@ -114,6 +127,7 @@ type Body struct {
 	ClientRestrictions   []any                 `json:"client_restrictions"`
 	EnforcementSettings  map[string]any        `json:"enforcement_settings"`
 	Freshness            Freshness             `json:"freshness"`
+	Lockdown             *Lockdown             `json:"lockdown"`
 }
 
 // PackageRef is one organization package listed in a bundle (R-25).
@@ -307,6 +321,9 @@ func validatePolicy(b *Bundle) error {
 	}
 	if !afterBehaviors[f.BehaviorAfterExpiration] {
 		return inv("behavior_after_expiration is not a known behavior.")
+	}
+	if l := b.Policy.Lockdown; l != nil && (len(l.RuleText) > 2000 || len(l.Reason) > 1000) {
+		return inv("The lockdown rule text or reason is too long.")
 	}
 	if len(b.Policy.AckRequirements) > 1024 || len(b.ResourcePayloads) > 4096 {
 		return inv("The bundle exceeds the permitted number of entries.")
