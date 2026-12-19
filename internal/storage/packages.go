@@ -297,6 +297,41 @@ func (t *Tx) InsertProvenance(ctx context.Context, p *Provenance) error {
 	return classify(err, "provenance cannot be stored")
 }
 
+// OrgInstalled is an organization resource and the packages that installed or
+// updated it (the package→resource registry of R-25 §6).
+type OrgInstalled struct {
+	ResourceID string
+	State      string
+	Hashes     []string
+}
+
+// OrgPackageResources lists organization-owned resources that importedBy
+// installed from packages, with every package hash that touched each. Personal
+// resources are never included: they have no organization.
+func (q Q) OrgPackageResources(ctx context.Context, importedBy string) ([]OrgInstalled, error) {
+	rows, err := q.q.QueryContext(ctx, `SELECT r.id, r.lifecycle_state, p.package_hash
+		FROM resource_provenance p JOIN resources r ON r.id = p.resource_id
+		WHERE r.organization_id IS NOT NULL AND p.imported_by = ?
+		GROUP BY r.id, p.package_hash ORDER BY r.id, p.package_hash`, importedBy)
+	if err != nil {
+		return nil, classify(err, "organization package resources cannot be read")
+	}
+	defer rows.Close()
+	var out []OrgInstalled
+	for rows.Next() {
+		var id, state, hash string
+		if err := rows.Scan(&id, &state, &hash); err != nil {
+			return nil, classify(err, "organization package resources cannot be read")
+		}
+		if n := len(out); n > 0 && out[n-1].ResourceID == id {
+			out[n-1].Hashes = append(out[n-1].Hashes, hash)
+		} else {
+			out = append(out, OrgInstalled{ResourceID: id, State: state, Hashes: []string{hash}})
+		}
+	}
+	return out, rows.Err()
+}
+
 // ProvenanceOfResource returns a resource's provenance records, oldest first.
 func (q Q) ProvenanceOfResource(ctx context.Context, resourceID string) ([]Provenance, error) {
 	rows, err := q.q.QueryContext(ctx, "SELECT "+provenanceCols+" FROM resource_provenance WHERE resource_id = ? ORDER BY imported_at, revision_id", resourceID)

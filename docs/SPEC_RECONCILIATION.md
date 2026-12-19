@@ -800,7 +800,7 @@ Owner decision (2026-12-18): each organization has a vault in the Compliance Eng
 3. **Link.** The bundle lists `resource_packages: [{sha256, size}]`. `resource_payloads` stays as the per-resource digest declaration that mandates are checked against (R-22).
 4. **Fetch.** `GET /sync/v1/packages/{sha256}` (machine-authenticated, size-capped). Core verifies size and digest before reading, then installs with the existing package service (`install_update`, scope `organization`), which keeps the original resource IDs, so mandates resolve.
 5. **Failure.** A package that is missing, oversized, has the wrong digest or isn't org-signed is never installed. Any mandate it would have satisfied reports `mandatory_resource_unavailable`, as it does today.
-6. **Removal.** A package dropped from a later bundle archives its org resources. It never touches personal resources (SYNC 17.2).
+6. **Removal (implemented, R-27 item 4).** A package dropped from a later bundle archives its org resources. It never touches personal resources (SYNC 17.2).
 
 ## R-26 Recovery state and the recovery status report (derived from the specs)
 
@@ -833,7 +833,7 @@ The owner directed that rules behave exactly as in the Standing Rules Database (
    - Behavior change: a multi-word trigger used to match when its words appeared anywhere in the query; it now needs the phrase. Rules that want the old looseness list the words as separate `trigger_terms`.
 2. **No Tier 2 cap (implemented).** Tier 2 is chosen by each rule's own match conditions (as SRD chooses by keyword match), so false positives are low and every match is returned by default. `DefaultResults` is now bounded only by the candidate limit; a caller may still pass `max_results` (at most 1000), and a capped set reports `result_limit` omissions. Mandatory (Tier 1) rules were never capped. Test: `TestNoDefaultTier2Cap`.
 3. **Kill switch** (pending): an organization lockdown in the signed bundle. Evaluation returns only the lockdown rule, and local writes freeze until a later bundle lifts it. The dashboard control is Compliance Engine work.
-4. **Withdrawn org rules are deprecated** (pending): this is R-25 item 6, built the SRD way. History is kept and personal resources are never touched.
+4. **Withdrawn org rules stop applying (implemented).** This is R-25 item 6, built the SRD way: history is kept and personal resources are never touched. After each fetch, `Reconcile` compares the bundle's package list with the package->resource registry (`resource_provenance` rows imported by the system principal on organization resources, `storage.OrgPackageResources`). A resource whose every installing package has left the bundle is archived (audited `resource.state_changed`, by the system principal); a resource covered by any still-listed package is untouched; a package listed again reinstates its archived resources. State used is `archived`, not `deprecated`: Synlibra delivers deprecated resources with a warning, so a withdrawn Tier 1 rule would keep applying. The decision uses only the bundle's list, so a vault outage never archives anything. Test: `TestOrgPackageWithdrawal`.
 5. **Expiry turns org rules off** (pending): when org policy expires, org rules stop applying, as in SRD.
 
 Not adopted: SRD's HIGH/MED/LOW priority scale. Synlibra keeps numeric priority with organization-over-local precedence.

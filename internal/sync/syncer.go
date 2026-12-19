@@ -54,6 +54,10 @@ type Syncer struct {
 // PackageFetcher installs an organization package by digest.
 type PackageFetcher interface {
 	FetchPackage(ctx context.Context, sha256 string, size int64) error
+	// Reconcile archives organization resources whose package the bundle no
+	// longer lists and reinstates those whose package is listed again (R-25
+	// §6). listed holds every package digest of the active bundle.
+	Reconcile(ctx context.Context, listed []string) error
 }
 
 // Result summarizes a cycle.
@@ -187,10 +191,17 @@ func (s *Syncer) cycle(ctx context.Context, st *storage.SyncState, ps *storage.P
 	if s.Packages != nil {
 		if pb, err := s.DB.Read().ActivePolicyBundle(ctx); err == nil && pb != nil {
 			if b, _, perr := policy.Parse([]byte(pb.ManifestJSON)); perr == nil {
+				listed := make([]string, 0, len(b.ResourcePackages))
 				for _, pkg := range b.ResourcePackages {
+					listed = append(listed, pkg.SHA256)
 					if ferr := s.Packages.FetchPackage(ctx, pkg.SHA256, pkg.Size); ferr != nil {
 						res.PackageError = string(errs.CodeOf(ferr))
 					}
+				}
+				// Withdrawal depends only on the bundle's list, never on
+				// whether a fetch succeeded: an outage must not archive rules.
+				if rerr := s.Packages.Reconcile(ctx, listed); rerr != nil {
+					res.PackageError = string(errs.CodeOf(rerr))
 				}
 			}
 		}

@@ -79,7 +79,7 @@ func (i *Instance) Syncer(ctx context.Context, coreVersion string, httpc *http.C
 	xfer := transfers.New(i.DB, i.Blobs, i.Authz)
 	pkg := packages.New(i.DB, i.Blobs, res, xfer)
 	return &orgsync.Syncer{DB: i.DB, Client: c, MachineID: i.Identity.MachineID, CoreVersion: coreVersion, MachineKey: key, CredDir: i.Config.DataDir,
-		Packages: &packageFetcher{client: c, db: i.DB, xfer: xfer, pkg: pkg, sysID: i.Identity.SystemPrincipalID, machineID: i.Identity.MachineID},
+		Packages: &packageFetcher{client: c, db: i.DB, xfer: xfer, pkg: pkg, res: res, sysID: i.Identity.SystemPrincipalID, machineID: i.Identity.MachineID},
 		Policy: &policy.Manager{DB: i.DB, MachineID: i.Identity.MachineID, CoreVersion: coreVersion,
 			ProtectedDir: i.Config.DataDir}}, nil
 }
@@ -128,6 +128,7 @@ type packageFetcher struct {
 	db        *storage.DB
 	xfer      *transfers.Service
 	pkg       *packages.Service
+	res       *resources.Service
 	sysID     string
 	machineID string
 }
@@ -185,6 +186,64 @@ func (f *packageFetcher) FetchPackage(ctx context.Context, sha string, size int6
 		_, err := f.pkg.Commit(ctx, tx, caller, prep)
 		return err
 	})
+}
+
+// withdrawable are the states an organization resource can be archived from
+// when its package leaves the bundle. Quarantined and deleted resources are
+// left to their own sensitive permissions.
+var withdrawable = map[string]bool{"draft": true, "pending_validation": true, "active": true, "inactive": true, "deprecated": true}
+
+// Reconcile applies R-25 §6, the way the Standing Rules Database treats a rule
+// the dashboard withdraws: its history is kept and it stops being delivered.
+// An organization resource whose every installing package has left the bundle
+// is archived; one archived earlier whose package is listed again is
+// reinstated. A resource that any still-listed package covers is untouched, and
+// personal resources are never considered (they have no organization). Each
+// change is one audited lifecycle transition by the system principal.
+func (f *packageFetcher) Reconcile(ctx context.Context, listed []string) error {
+	keep := make(map[string]bool, len(listed))
+	for _, h := range listed {
+		keep[h] = true
+	}
+	items, err := f.db.Read().OrgPackageResources(ctx, f.sysID)
+	if err != nil {
+		return err
+	}
+	caller := resources.Caller{Subject: authorization.Subject{PrincipalID: f.sysID, MachineID: f.machineID}}
+	var first error
+	for _, it := range items {
+		covered := false
+		for _, h := range it.Hashes {
+			covered = covered || keep[h]
+		}
+		var steps []string
+		var reason string
+		switch {
+		case !covered && withdrawable[it.State]:
+			steps, reason = []string{"archived"}, "The organization no longer lists the package that installed this resource."
+		case covered && it.State == "archived":
+			steps, reason = []string{"inactive", "active"}, "The organization lists the package that installed this resource again."
+		default:
+			continue
+		}
+		err := f.db.WithTx(ctx, func(tx *storage.Tx) error {
+			for _, st := range steps {
+				r, err := tx.GetResource(ctx, it.ResourceID)
+				if err != nil || r == nil || r.CurrentRevisionID == nil {
+					return err
+				}
+				if _, err := f.res.SetState(ctx, tx, caller, resources.SetStateInput{ResourceID: r.ID,
+					ExpectedRevisionID: *r.CurrentRevisionID, NewState: st, Reason: reason}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // stage uploads the package bytes to the transfer in order and finishes it.

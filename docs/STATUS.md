@@ -124,12 +124,11 @@ atomic, integrity healthy after reopen).
 
 ## Remaining work (next)
 
-1. R-25 §6: archive an organization's resources when its package leaves the
-   bundle (needs a package→resource registry; TRACEABILITY PK-2).
+1. (done) R-25 §6 withdrawal: see R-27 item 4.
 2. Bundle storage/client restrictions and enforcement settings (stored, not
    enforced).
 3. R-27 follow-ups (owner: rules behave like the Standing Rules Database):
-   withdrawn org rules are deprecated (item 4, with R-25 6), expiry turns org
+   withdrawn org rules are archived (item 4, DONE), expiry turns org
    rules off (item 5), and the kill switch (item 3).
 4. **REMINDER - kill switch, the Compliance Engine half.** Core will only get
    the lockdown field in the signed bundle, its enforcement (evaluation returns

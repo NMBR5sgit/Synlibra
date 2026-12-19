@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/packages"
 	"github.com/NMBR5sgit/Synlibra/internal/policy"
 	"github.com/NMBR5sgit/Synlibra/internal/resources"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 	orgsync "github.com/NMBR5sgit/Synlibra/internal/sync"
 )
 
@@ -269,6 +271,129 @@ func TestOrgPackageInstallCycle(t *testing.T) {
 	}
 	if j2, _ := inst.DB.Read().CommittedImportByPackageHash(ctx, pkgSHA); j2 == nil || j2.ID != j.ID {
 		t.Fatalf("second cycle created another import job: %+v", j2)
+	}
+}
+
+// TestOrgPackageWithdrawal is R-25 §6, the Standing Rules Database way: when the
+// bundle stops listing a package, the resources it installed are archived (kept,
+// no longer delivered); resources of packages still listed are untouched; and
+// listing the package again reinstates them.
+func TestOrgPackageWithdrawal(t *testing.T) {
+	ctx := context.Background()
+	inst, err := Open(ctx, testConfig(t), OpenOptions{Init: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+
+	policyPub, policyPriv, _ := ed25519.GenerateKey(rand.Reader)
+	pkgPub, pkgPriv, _ := ed25519.GenerateKey(rand.Reader)
+	tenant, resA, resB := ids.New(), ids.New(), ids.New()
+	archives := map[string][]byte{}
+	ref := func(resID string) map[string]any {
+		a := buildOrgPackage(t, "pkg-key-1", pkgPriv, resID, true)
+		s := sha256.Sum256(a)
+		sha := hex.EncodeToString(s[:])
+		archives[sha] = a
+		return map[string]any{"sha256": sha, "size": int64(len(a))}
+	}
+	refA, refB := ref(resA), ref(resB)
+	type issued struct {
+		id  string
+		raw []byte
+		sig string
+	}
+	key := []any{map[string]any{"action": "add", "key_id": "pkg-key-1", "role": "package",
+		"public_key": base64.StdEncoding.EncodeToString(pkgPub), "valid_from": "2020-01-01T00:00:00.000Z", "valid_until": nil}}
+	issue := func(seq int64, pkgs []any, tu []any) issued {
+		d := orgBundleDoc(tenant, "org-key-1", seq, seq-1, pkgs, tu)
+		raw, sig, err := policy.Issue(policyPriv, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return issued{d["policy_bundle_id"].(string), raw, sig}
+	}
+	bundles := map[int64]issued{
+		1: issue(1, []any{refA, refB}, key),
+		2: issue(2, []any{refB}, nil),
+		3: issue(3, []any{refA, refB}, nil),
+	}
+	var cur int64 = 1
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		p := r.URL.Path
+		switch {
+		case p == "/sync/v1/enroll":
+			_ = json.NewEncoder(w).Encode(map[string]any{"tenant_id": tenant, "credential": "cred-1", "subscription_state": "active"})
+		case p == "/sync/v1/policy/latest":
+			b := bundles[atomic.LoadInt64(&cur)]
+			_ = json.NewEncoder(w).Encode(map[string]any{"sequence": atomic.LoadInt64(&cur), "policy_bundle_id": b.id, "subscription_state": "active"})
+		case strings.HasPrefix(p, "/sync/v1/policy/"):
+			for _, b := range bundles {
+				if p == "/sync/v1/policy/"+b.id {
+					_ = json.NewEncoder(w).Encode(map[string]any{"bundle": json.RawMessage(b.raw), "signature": b.sig})
+				}
+			}
+		case strings.HasPrefix(p, "/sync/v1/packages/"):
+			_, _ = w.Write(archives[strings.TrimPrefix(p, "/sync/v1/packages/")])
+		case p == "/sync/v1/audit/batch":
+			var b orgsync.AuditBatch
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			_ = json.NewEncoder(w).Encode(map[string]any{"batch_id": b.BatchID, "highest_contiguous_sequence": b.LastSequence, "durably_stored": true})
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]any{"subscription_state": "active"})
+		}
+	}))
+	defer srv.Close()
+	inv := &orgsync.Invite{InvitationID: ids.New(), TenantID: tenant, SyncURL: srv.URL, Token: "t", ExpiresAt: "2099-01-01T00:00:00.000Z",
+		PolicyKeys: []orgsync.PolicyKey{{KeyID: "org-key-1", PublicKey: base64.StdEncoding.EncodeToString(policyPub), ValidFrom: "2020-01-01T00:00:00.000Z"}}}
+	value, _ := orgsync.EncodeInvite(inv)
+	if err := inst.Enroll(ctx, value, "1.2.0", srv.Client()); err != nil {
+		t.Fatal(err)
+	}
+	s, err := inst.Syncer(ctx, "1.2.0", srv.Client())
+	if err != nil || s == nil {
+		t.Fatalf("syncer: %v %v", s, err)
+	}
+	state := func(id string) string {
+		t.Helper()
+		r, err := inst.DB.Read().GetResource(ctx, id)
+		if err != nil || r == nil {
+			t.Fatalf("resource %s: %v", id, err)
+		}
+		return r.LifecycleState
+	}
+	cycle := func(seq int64) {
+		t.Helper()
+		atomic.StoreInt64(&cur, seq)
+		res, err := s.Once(ctx)
+		if err != nil || res.PackageError != "" {
+			t.Fatalf("cycle %d: %v %q", seq, err, res.PackageError)
+		}
+	}
+	cycle(1)
+	if state(resA) != "active" || state(resB) != "active" {
+		t.Fatalf("install: %s %s", state(resA), state(resB))
+	}
+	cycle(2) // A leaves the bundle
+	if state(resA) != "archived" || state(resB) != "active" {
+		t.Fatalf("withdrawal: A=%s B=%s", state(resA), state(resB))
+	}
+	rA, _ := inst.DB.Read().GetResource(ctx, resA)
+	if rA.CurrentRevisionID == nil {
+		t.Fatal("history lost: no current revision")
+	}
+	evs, _ := inst.DB.Read().AuditEvents(ctx, storage.AuditFilter{Limit: 50, EventTypes: []string{resources.EventStateChanged}, TargetID: &resA})
+	if len(evs) == 0 || evs[len(evs)-1].Details["to_state"] != "archived" {
+		t.Fatalf("withdrawal not audited: %+v", evs)
+	}
+	cycle(2) // idempotent
+	if state(resA) != "archived" {
+		t.Fatal("second cycle changed the withdrawn resource")
+	}
+	cycle(3) // A is listed again
+	if state(resA) != "active" || state(resB) != "active" {
+		t.Fatalf("reinstatement: A=%s B=%s", state(resA), state(resB))
 	}
 }
 
