@@ -10,7 +10,7 @@ See "Current Phase". Each phase: implement -> test -> fix -> regression (`go tes
 
 ## Current Phase
 
-Phase 6: package standard (.synpkg)
+Phase 12 (hardening) — 12a restore, 12b recovery status, 12c trust_change, 12d org vault hook, 12e org vault fetch+install all pushed. Remaining: concurrency/failure-injection/performance hardening, then R-25 §6 removal follow-up (separate focused work).
 
 ## Phases
 
@@ -38,8 +38,8 @@ Phase 6: package standard (.synpkg)
 - **Status:** complete
 ### Phase 11: Dashboard admin/compliance (separate repo: Synlibra-Compliance-Engine)
 - **Status:** pending (owner approved separate repo; local scaffold pushed e8efb6d)
-### Phase 12: Hardening (restore, recovery state + /sync/v1/recovery/status, trust-change method, org vault fetch R-25)
-- **Status:** in_progress
+### Phase 12: Hardening (restore, recovery state + /sync/v1/recovery/status, trust-change method, org vault R-25)
+- **Status:** in_progress (12a–12e done and pushed: 23e0693, 536a135, 61c64d3, 1c25e08, 7eebc36; remaining: concurrency/failure-injection/performance)
 
 ## Decisions Made
 

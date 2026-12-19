@@ -27,23 +27,28 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 | 5 | Resource lifecycle | **Complete**: RPS envelope + 10 payload validators, lifecycle transition table, immutable revisions with CAS, dependencies/collections with cycle checks, attachments, trust-gated retrieval profile, `synlibra.match` static validation, SemVer, idempotency, seven `resource.*` API methods + schemas (R-15) |
 | 6 | Package standard | **Complete**: `.synpkg` archive inspection (RPS 3.3 path rules and limits, ZIP-bomb safe), strict manifest + digest + inventory, Ed25519 signatures with trust anchors (person-only CLI), two-step validate/import (`copy` with identity remapping, `install_update` with confirmed expected changes), atomic commit with provenance, self-validating deterministic export, chunked content transfer, seven `content.*`/`package.*` API methods + schemas, schema v3 (R-16) |
 | 7 | Matching + rule evaluation (Tier 1 / Tier 2) | **Complete**: `synlibra.match` three-valued evaluation, verified context, status registry, evaluation pipeline (`internal/evaluation`): Tier 1 with declared unknown behavior, deterministic Tier 2, authorized transitive dependencies, authority/conflicts/supersession, acknowledgment requirements, byte budgets, integrity/validity re-checks, snapshot reads, audit (R-17). API methods in Phase 8 |
-| 8 | Complete Core API | **Mostly complete**: esource.retrieve, esource.evaluate_rules, cknowledgment.get_status/submit, policy.get_status/get_requirements, changes.get_since, udit.get_events, maintenance.health_check + schemas, blob GC (synlibra-core gc) (R-18). Restore and a resource trust-change method are deferred |
-| 9 | Agent integration contract | **Complete**: gent.register (person-only, delegated scoped grants, level 1), gent.get_status, gent.heartbeat, envelope session binding with machine/person/status checks, synlibra-core agent-set-level, schemas (R-19) |
+| 8 | Complete Core API | **Complete**: resource.retrieve, resource.evaluate_rules, acknowledgment.get_status/submit, policy.get_status/get_requirements, changes.get_since, audit.get_events, maintenance.health_check + schemas, blob GC (synlibra-core gc) (R-18) |
+| 9 | Agent integration contract | **Complete**: agent.register (person-only, delegated scoped grants, level 1), agent.get_status, agent.heartbeat, envelope session binding with machine/person/status checks, synlibra-core agent-set-level, schemas (R-19) |
 | 10 | Enrollment + policy sync (open protocol + Core client; MIT) | **Done for the Core client** (R-20, R-21): signed bundle verification, anti-rollback, atomic activation, freshness, requirement source, invitation enrollment, TLS 1.3 sync client, audit upload with durable acknowledgment, backoff, subscription states. Organization rules override local settings and always win conflicts; bundle mandatory resources and resource restrictions are enforced (R-22). Credential renewal with proof of key possession and organization key rotation, revocation and recovery are implemented (R-23). Machine health reports are sent each cycle (R-24). Restore is implemented (DB A12 steps 1-9, R-26 anti-rollback). Recovery status report is sent each cycle (R-26). Resource trust-change method is implemented (R-26). Org vault packages are fetched, digest-verified and installed as organization content through the package import pipeline, with a `package` publisher trust role and per-digest dedupe (R-25 §1-5). **Remaining:** R-25 §6 removal/archival, storage/client restrictions and enforcement settings (stored, not enforced) |
-| 11 | Compliance Engine integration contract (server is the separate paid product, R-12) | Not started |
-| 12 | Hardening | Not started |
+| 11 | Compliance Engine integration contract (server is the separate paid product, R-12) | **Complete for this repo**: the sync client is the integration contract (Phase 10); the server is the separate Compliance Engine repository |
+| 12 | Hardening | **In progress**: verified restore (12a), recovery status report (12b), resource.trust_change (12c), org vault hook (12d), org vault fetch + install (12e), policy currency in system.health, migration upgrade tests. **Remaining:** concurrency, failure injection and performance tests |
 
 ## Latest test results
 
 `./scripts/regression.ps1` on Windows 11, Go 1.27.4, 2026-12-18:
-**268 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
+**271 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
+CI (`.github/workflows/ci.yml`) runs gofmt + vet, the full suite on Windows,
+Linux and macOS, and the race suite on Linux.
 Twenty-two packages. Phase 12 added verified restore tests (round trip, rollback flagging,
 refusals, audit, protected anti-rollback value), recovery status report tests (content,
 refusal, edge states), `resource.trust_change` coverage, and the organization package
 install suite: a full sync cycle that installs a signed org package under its original
 identifier in the organization scope and dedupes a second cycle, refusal cycles for a
-corrupt-digest and an unsigned package, and `package` publisher key rotation rules
-(policy-only management, no policy-key lockout counting, no reuse). The canonical feature
+corrupt-digest and an unsigned package, a vault-outage cycle that retries and installs
+after recovery, and `package` publisher key rotation rules (policy-only management, no
+policy-key lockout counting, no reuse). Also: policy currency in `system.health`
+(active/stale/expired), and the schema-v3→v5 upgrade path (sync tables, credential
+columns, acknowledgment trigger). The canonical feature
 list is pinned against the API's advertised features. Phase 7 added evaluator tests (every operator, three-valued logic, null/missing/empty,
 normalization, invalid definitions, context rejection and limits, status mappings) and engine tests on a
 real database (Tier 1 unknown behaviors, Tier 2 order, triggers, explicit IDs, exclusions, authorization
@@ -77,50 +82,43 @@ atomic, integrity healthy after reopen).
 
 ## Known limitations
 
-- The evaluation engine (Phase 7) is not reachable over the API until Phase 8. Acknowledgment
-  requirements come only from verified policy (Phase 10), so a standalone install has none.
-
-- Blob files are not yet reclaimed: staged attachments of failed imports, uploaded packages
-  and exported archives stay on disk and are reported as `orphan_blob_files` (R-16).
-
 - Unix socket tests (`TestSocketPermissions`, `TestSocketRefusesUnsafePaths`, SO_PEERCRED)
-  compile and vet locally but only execute in Linux/macOS CI.
-- Only the owning OS user is admitted to the endpoint. Additional local users and
-  service principals need an admin path (CLI/API in Phase 8).
-- Agent sessions cannot be bound yet. Until `agent.register` exists (Phase 9),
-  any request naming an `agent_instance_id` is refused (fail closed).
-- Organizational restrictions are enforced through the `Restrictions` hook.
-  The verified-policy implementation of that hook arrives with policy sync
-  (Phase 10). In standalone mode there are no restrictions.
+  compile and vet locally but only execute in Linux/macOS CI; the race
+  detector needs cgo, so it also runs only in Linux CI.
+- Only the owning OS user is admitted to the endpoint. No admin path exists yet
+  for admitting additional local users or service principals.
+- Acknowledgment requirements and organizational restrictions come only from
+  verified organization policy; a standalone install has neither.
+- Bundle storage/client restrictions and enforcement settings are validated
+  and stored but not yet enforced (R-22 remainder).
+- `system.health` distinguishes policy currency (`not_configured`, `active`,
+  `stale`, `expired` = subscription terminated) but does not re-check the
+  active bundle's own expiration window between syncs.
+- Blob reclamation only happens when `synlibra-core gc` runs: unreferenced
+  content is marked first and removed only after a 30-minute minimum grace
+  period; orphan files are reported by `check` and removed by `gc`.
 - Denial audit records are written asynchronously (R-11). If the 1024-entry
   queue overflows, records are dropped and counted (`Instance.AuditStats`) and a
   warning is logged. Allowed protected changes are always audited in their own
   transaction.
-- `system.health` reports policy as `not_configured` until Phase 6/10 policy exists.
-- The race detector needs cgo, so it runs only in Linux CI, not on this host.
 - The audit hash chain is tamper-evident, not tamper-proof (DB spec §9). A
   broken chain is reported by `check` (exit 1) and logged at startup. It does
   not block startup.
-- Orphan blob files (written before a transaction that never committed) are
-  reported by `check` but not deleted. Deletion waits for GC with a grace period (Phase 8).
-- Schema v2 (migration 0002, authorization generation triggers) exists. The upgrade
-  path from a real v1 database is tested by `TestUpgradeV1ToV2AuthzTriggers`:
-  backup taken, data preserved, triggers live. Failure and rollback are tested
-  with synthetic migrations (`TestMigrationUpgradeBacksUpAndFailureRollsBack`).
-- The machine fingerprint is a random value created at init. Hardware binding
-  is deferred to Phase 10 (enrollment).
+- The machine fingerprint is a random value created at enrollment. Hardware
+  binding is not implemented.
 - `resource.list` continuation tokens are sealed with a per-process key, so they
   become invalid when Core restarts (the client restarts the listing).
-- Attachments must reference blobs already in managed storage; the upload
-  transfer API arrives in Phase 8.
 - Packages without a layer in `internal/archtest` fail the architecture test.
   This is intentional: add each new package to the rank table.
 
 ## Remaining work (next)
 
-1. Phase 8 remainder: restore (DB spec A12 steps 1-9) and a resource trust-change method.
-2. Phases 9-12 per the handoff. Restore (DB spec §12 steps 1-9) lands with
-   the maintenance API in Phase 8.
+1. Phase 12 hardening remainder: concurrency, failure injection and performance
+   tests (restore, recovery status, trust-change and org vault install are done).
+2. R-25 §6: archive an organization's resources when its package leaves the
+   bundle (needs a package→resource registry; TRACEABILITY PK-2).
+3. Bundle storage/client restrictions and enforcement settings (stored, not
+   enforced).
 
 ## Open product questions (needed before release, not before implementation)
 

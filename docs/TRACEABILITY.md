@@ -8,9 +8,9 @@ Requirement → spec source → implementation → verifying tests. Status value
 | ID | Requirement | Source | Implementation | Tests | Status |
 |---|---|---|---|---|---|
 | INV-1 | Exactly two tiers: Tier 1 always injected, Tier 2 searched/matched | MATCH §3.2, §8-9 | `resource_index.tier CHECK (1,2)`; retrieval in Phase 7 | Phase 7 | Partial |
-| INV-2 | Tier 1 never silently trimmed | MATCH §8 | Phase 7 (`incomplete` + warning) | Phase 7 | Planned |
+| INV-2 | Tier 1 never silently trimmed | MATCH §8 | `applyBudget` (`incomplete` + warning) | `TestBudget`, `TestTier1Selection` | Done |
 | INV-3 | Tier independent of type/category | Handoff, R-10 | `retrieval_json` per revision, separate `category` column | Phase 5 | Partial |
-| INV-4 | Untrusted content cannot self-elevate to Tier 1 | R-10, AUTHZ trust | Phase 5 validation | Phase 5 | Planned |
+| INV-4 | Untrusted content cannot self-elevate to Tier 1 | R-10, AUTHZ trust | `BuildProfile`, trust rules in `Create`/`Update` | `TestProfileRules`, `TestAgentContentCannotSelfElevate` | Done |
 | INV-5 | Context efficiency measured (tokens, latency, bytes) | Handoff §38+ | Phase 7/12 benchmarks | Phase 7/12 | Planned |
 | INV-6 | No dependency on the Standing Rules Database | Instructions | `go.mod` has no such module | `internal/archtest` (imports) | Done |
 
@@ -20,7 +20,7 @@ Requirement → spec source → implementation → verifying tests. Status value
 |---|---|---|---|---|---|
 | DB-1 | WAL, `synchronous=FULL`, FK on every connection, busy timeout | DB §3, §6 | `storage/db.go` `dsn`, `checkConnection` | `TestForeignKeysOnEveryConnection`, `TestBusyTimeoutAcrossProcesses` | Done |
 | DB-2 | Never silently create a missing DB | DB §3 | `Options.Create` | `TestMissingDatabaseNotSilentlyCreated`, `TestInitReopenAndLock` | Done |
-| DB-3 | Checksummed, transactional migrations; refuse newer schema | DB §7 | `storage/migrate.go` | `TestChecksumMismatchDetected`, `TestUnsupportedNewerSchema`, `TestMigrationUpgradeBacksUpAndFailureRollsBack` | Done |
+| DB-3 | Checksummed, transactional migrations; refuse newer schema | DB §7 | `storage/migrate.go` | `TestChecksumMismatchDetected`, `TestUnsupportedNewerSchema`, `TestMigrationUpgradeBacksUpAndFailureRollsBack`, `TestUpgradeV1ToV2AuthzTriggers`, `TestUpgradeV2ToV3Packages`, `TestUpgradeV3ToV5SyncTables` | Done |
 | DB-4 | Verified backup before migration | DB §7, §12 | `backupBeforeMigration` (VACUUM INTO + integrity check) | `TestMigrationUpgradeBacksUpAndFailureRollsBack` | Done |
 | DB-5 | Revisions immutable; resources tombstoned | DB §4.6-4.7 | triggers `trg_revisions_*`, `trg_resources_no_delete` | `TestResourceLifecycleAndRevisions` | Done |
 | DB-6 | Current revision belongs to the same resource | DB §4.6 | composite FK `(id, current_revision_id)` | `TestResourceLifecycleAndRevisions` | Done |
@@ -36,7 +36,7 @@ Requirement → spec source → implementation → verifying tests. Status value
 | DB-16 | Blob/DB reconciliation: missing, corrupt, orphan, abandoned temp; explicit states + audit | DB §10 | `storage/integrity.go` `checkBlobs` | `TestIntegrityMissingCorruptOrphanTemp`, `TestIntegrityHealthy` | Done |
 | DB-18 | Startup checks with named degraded/recovery state | DB §13 | `CheckIntegrity`, `core.Open` → `Instance.Health` | `TestIntegrityAuditAndPolicyProblems`, `TestIntegrityForeignKeyViolationReportedNotFatal` | Done |
 | DB-19 | Consistent backup (DB snapshot + blobs) with verification | DB §12 | `core/backup.go`, CLI `backup`/`verify-backup` | `TestBackupRoundTripAndTamper`, `TestCLILifecycle` | Done |
-| DB-20 | Restore through recovery validation | DB §12 | Phase 8 | — | Planned |
+| DB-20 | Restore through recovery validation | DB §12 | `Restore`, `stageRestore`, CLI `restore` | `TestRestoreRoundTrip`, `TestRestoreRollbackFlagged`, `TestRestoreRefusals`, `TestRestoreAuditAndTempSkip` | Done |
 | DB-21 | Audit/state change atomic, survives crash | DB §6, §9 | single `WithTx` per mutation | `TestCrashDuringWrites` | Done |
 | DB-17 | Policy sequence anti-rollback | DB §4.15, Dashboard | trigger `trg_policy_state_no_rollback` | `TestPolicyStateNoRollback` | Done |
 
@@ -53,7 +53,7 @@ Requirement → spec source → implementation → verifying tests. Status value
 | API-7 | Strict envelope: unknown/missing fields, dup keys, depth 64, UTF-8, UUIDv7 IDs, method syntax; request_id echoed when identifiable | API §3.1-3.3 | `protocol.DecodeRequest` | `TestMalformedRequests`, `TestEnvelopeSchemaMatchesDecoder` | Done |
 | API-8 | `system.hello` first; version negotiation, close on no common version; features advertised only when implemented | API §4 | `api.hello`, `Server.Features` | `TestHelloNegotiation`, `TestHelloRequiredAndUnknownMethod`, `TestVersionUnsupportedClosesConnection` | Done |
 | API-9 | Identity bound to session from transport only; unenrolled/disabled/wrong-type principals rejected | API §5.1, §5.4 | `Server.authenticate`, `Session` | `TestAuthentication` | Done |
-| API-10 | `system.health` distinguishes DB / blob / policy; no content in reasons; works in recovery | API §7.1 | `api.health` | `TestHealthAndCapabilities`, `TestRecoveryRequiredBlocksNonSystemMethods` | Done |
+| API-10 | `system.health` distinguishes DB / blob / policy; no content in reasons; works in recovery | API §7.1 | `api.health`, `policyHealth` | `TestHealthAndCapabilities`, `TestHealthPolicyStates`, `TestRecoveryRequiredBlocksNonSystemMethods` | Done |
 | API-11 | `system.capabilities` without secrets/config | API §7.2 | `api.capabilities` | `TestHealthAndCapabilities` | Done |
 | API-12 | Timeouts (2 s health / 5 s retrieval / 10 s mutation), idle and per-frame timeouts | API §18 | `Method.Timeout`, `Limits` | `TestHandlerFailureModes`, `TestDisconnectAndTimeouts` | Done |
 | API-13 | Response over limit → `CORE.API.MESSAGE_TOO_LARGE`; panics and plain errors → `CORE.SYSTEM.INTERNAL` with no leak | API §18-19 | `writeResponse`, `safeCall`, `ErrorFrom` | `TestHandlerFailureModes`, `TestErrorFromNeverLeaks` | Done |
@@ -61,7 +61,7 @@ Requirement → spec source → implementation → verifying tests. Status value
 | API-15 | Graceful shutdown: in-flight requests finish, idle connections close, endpoint removed | API §18, Handoff §26 | `Server.shutdown` | `TestShutdownDrainsInFlight` | Done |
 | API-16 | Request logging: request/session/agent IDs, method, result code, duration; no params | API §22 | `handleFrame` | covered by logging redaction tests | Done |
 | API-17 | Schemas under `schemas/api/1.0` kept in sync with code | API §6, CONTRACTS | `schemas/api/1.0/*` | `TestMethodSchemasMatchImplementation`, `TestErrorsSchemaMatchesRegistry` (golden) | Done |
-| API-18 | Agent registration, capability levels, idempotency | API §5.2-5.4, §17 | Phase 8/9 (identity checks and envelope agent-claim refusal done in Phase 4: AZ-6) | — | Planned |
+| API-18 | Agent registration, capability levels, idempotency | API §5.2-5.4, §17 | `agentRegister`, `capabilityGrants`, `bindAgent` (identity checks and envelope agent-claim refusal done in Phase 4: AZ-6) | `TestAgentRegistrationAndBinding`, `TestBindAgentRefusals` | Done |
 
 ## Authorization (AUTHZ)
 
@@ -161,8 +161,8 @@ as each phase begins. Handoff §25-37 acceptance criteria map 1:1 to new rows.
 | AP-4 | Acknowledgments verified only by a host-established action; claims never self-verify | API 11 | `ackSubmit` | `TestAcknowledgmentEndToEnd`, `TestAgentAcknowledgmentVerification` | Done |
 | AP-5 | Unknown policy never reads as "no restrictions" | API 12 | `policyRequirements` | `TestPolicyAndMaintenance` | Done |
 | AP-6 | Blob GC: grace, mark-then-sweep, referenced content never removed | R-16, R-18 | `DB.CollectBlobs` | `TestCollectBlobs` | Done |
-| AG-1 | Registration only by a person; requests never grant capability or level | API 5.2-5.3, R-19 | gentRegister, capabilityGrants | TestAgentRegistrationAndBinding | Done |
-| AG-2 | Session binds only to an active instance of this machine and person; revocation immediate | API 5.4 | indAgent, oundInstance | TestBindAgentRefusals, TestAgentRegistrationAndBinding | Done |
+| AG-1 | Registration only by a person; requests never grant capability or level | API 5.2-5.3, R-19 | agentRegister, capabilityGrants | TestAgentRegistrationAndBinding | Done |
+| AG-2 | Session binds only to an active instance of this machine and person; revocation immediate | API 5.4 | bindAgent, boundInstance | TestBindAgentRefusals, TestAgentRegistrationAndBinding | Done |
 | PO-1 | Bundles verified: digest, tenant, trusted active signer, signature domain, scope, version, effective time | SYNC 12.5, R-20 | Manager.Verify | TestRejections, TestSigningKeyStatus, TestNotEnrolledAndOtherTenantAnchor | Done |
 | PO-2 | Sequence cannot roll back; idempotent retransmission; refused bundle never occupies a slot | SYNC 12.3 | Manager.Verify, Apply | TestRejections, TestExactRetransmissionIsIdempotent | Done |
 | PO-3 | Activation atomic with generation, freshness, machine sequence and audit | SYNC 12.7 | Manager.Apply | TestActivation, TestActivationIsAtomic | Done |
@@ -171,7 +171,7 @@ as each phase begins. Handoff §25-37 acceptance criteria map 1:1 to new rows.
 | SY-1 | TLS 1.3, no redirects, untrusted certificate never receives the credential | SYNC 25, R-21 | NewClient, Client.do | TestTransportSecurity | Done |
 | SY-2 | Policy cycle: activate, confirm, forged bundle reported, no rollback via the service | SYNC 12, R-21 | Syncer.cycle | TestPolicySync | Done |
 | SY-3 | Audit upload: durable ack only, partial ack, idempotent retry, never past what was sent | SYNC 15, R-21 | uploadAudit | TestAuditUpload, TestAuditPartialAckKeepsRemainder, TestLostAcknowledgmentIsRetriedAsSameBatch, TestAuditAcknowledgmentIsNotTrustedBlindly | Done |
-| SY-4 | Backoff with jitter; subscription states | SYNC 22, 23, R-21 | inish, NextBackoff | TestBackoff, TestSubscriptionStates, TestRevokedCredentialAndRetryAfterRejection | Done |
+| SY-4 | Backoff with jitter; subscription states | SYNC 22, 23, R-21 | finish, NextBackoff | TestBackoff, TestSubscriptionStates, TestRevokedCredentialAndRetryAfterRejection | Done |
 | OR-1 | Organization content always prevails over local content (hard-coded) | R-22, MATCH | `authorityRank`, `applyConflicts` | `TestOrganizationContentAlwaysPrevails`, `TestConflictsAndSupersession` | Done |
 | OR-2 | Exclusions and type filters cannot remove organization content | R-22 | `excludedBy`, `selectConditional` | `TestCallerCannotRemoveOrganizationContent` | Done |
 | OR-3 | Bundle mandates: Tier 1, pinned revision, declared digest, never skipped | SYNC 12.2, R-22 | `applyMandates`, `Source.OrgPolicy` | `TestOrganizationMandates`, `TestResourceSectionsAndOrgPolicy` | Done |
