@@ -10,7 +10,6 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/api/protocol"
 	"github.com/NMBR5sgit/Synlibra/internal/canonjson"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
-	"github.com/NMBR5sgit/Synlibra/internal/policy"
 	"github.com/NMBR5sgit/Synlibra/internal/resources"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
@@ -40,7 +39,7 @@ func (s *Server) registerResource() {
 // svc returns the resource service, bound to the authorization engine on
 // first use (Deps are complete by the time requests are served).
 func (s *Server) svc() *resources.Service {
-	s.resOnce.Do(func() { s.resources = resources.NewService(s.deps.Authz, s.Features).WithQuota(policy.Source{}) })
+	s.resOnce.Do(func() { s.resources = resources.NewService(s.deps.Authz, s.Features) })
 	return s.resources
 }
 

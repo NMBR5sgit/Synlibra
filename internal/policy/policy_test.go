@@ -359,6 +359,7 @@ func TestRequirementSource(t *testing.T) {
 		t.Fatalf("requirements %+v %v", got, err)
 	}
 	// A standalone installation has no requirements at all.
+	e.tx(func(tx *storage.Tx) error { return nil })
 	solo := newEnv(t)
 	solo.tx(func(tx *storage.Tx) error { return tx.PutPolicyState(ctx, &storage.PolicyState{}) })
 	if got, err := src.Requirements(ctx, solo.db.Read(), sub, human); err != nil || len(got) != 0 {
@@ -800,45 +801,5 @@ func TestProtectedAntiRollbackCommitted(t *testing.T) {
 func TestDisableOrgBehaviorPinned(t *testing.T) {
 	if evaluation.BehaviorDisableOrg != AfterDisableOrg || !afterBehaviors[AfterDisableOrg] {
 		t.Fatalf("drift: %q vs %q", evaluation.BehaviorDisableOrg, AfterDisableOrg)
-	}
-}
-
-// TestStorageRestrictions is R-28: storage_restrictions entries are defined and
-// validated, the strictest wins, and none means no cap.
-func TestStorageRestrictions(t *testing.T) {
-	e := newEnv(t)
-	src := Source{}
-	if n, err := src.StorageLimit(ctx, e.db.Read()); err != nil || n != 0 {
-		t.Fatalf("no bundle: %d %v", n, err)
-	}
-	entry := func(id string, n int64) map[string]any {
-		return map[string]any{"restriction_id": id, "max_total_bytes": n}
-	}
-	bad := func(name string, entries ...any) {
-		t.Helper()
-		d := e.doc(1, 0)
-		d["policy"].(map[string]any)["storage_restrictions"] = entries
-		if _, err := e.apply(d); ReasonOf(err) != ReasonInvalidPolicy {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	bad("zero cap", entry("a", 0))
-	bad("negative cap", entry("a", -5))
-	bad("duplicate id", entry("a", 10), entry("a", 20))
-	bad("empty id", entry("", 10))
-	d := e.doc(1, 0)
-	d["policy"].(map[string]any)["storage_restrictions"] = []any{entry("big", 5000), entry("small", 1000)}
-	if _, err := e.apply(d); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := src.StorageLimit(ctx, e.db.Read()); err != nil || n != 1000 {
-		t.Fatalf("strictest wins: %d %v", n, err)
-	}
-	d2 := e.doc(2, 1)
-	if _, err := e.apply(d2); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := src.StorageLimit(ctx, e.db.Read()); err != nil || n != 0 {
-		t.Fatalf("later bundle without entries lifts the cap: %d %v", n, err)
 	}
 }

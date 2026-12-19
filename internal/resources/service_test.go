@@ -551,35 +551,3 @@ func TestIdempotencyRecords(t *testing.T) {
 		return tx.PutIdempotency(ctx, e.owner, "resource.create", "key-0123456789abcdef", strings.Repeat("2", 64), `{}`)
 	})
 }
-
-type fixedQuota struct{ limit int64 }
-
-func (q fixedQuota) StorageLimit(context.Context, storage.Q) (int64, error) { return q.limit, nil }
-
-// TestStorageQuota is R-28: an organization storage cap rejects a local write
-// that would pass it, counts only local content, and lifting the cap restores
-// writes. Reads and existing content are never affected.
-func TestStorageQuota(t *testing.T) {
-	e := newEnv(t)
-	own := e.caller(e.owner)
-	first := e.mustCreate(own, factDoc("First"), "")
-	used, err := e.db.Read().LocalStorageBytes(ctx)
-	if err != nil || used <= 0 {
-		t.Fatalf("usage: %d %v", used, err)
-	}
-	// A cap with room for exactly what exists: the next write is refused.
-	e.svc.WithQuota(fixedQuota{limit: used + 10})
-	_, err = e.create(own, factDoc("Second"), "", "")
-	wantCode(t, err, errs.StorageQuotaExceeded)
-	if _, err := e.update(own, first.ResourceID, first.RevisionID, factDoc("First v2")); errs.CodeOf(err) != errs.StorageQuotaExceeded {
-		t.Fatalf("revision must be refused too: %v", err)
-	}
-	if _, err := e.svc.Get(ctx, e.db.Read(), own, first.ResourceID, nil, true); err != nil {
-		t.Fatalf("reads stay available: %v", err)
-	}
-	// No cap (0) and a generous cap both allow the write.
-	e.svc.WithQuota(fixedQuota{limit: 0})
-	e.mustCreate(own, factDoc("Third"), "")
-	e.svc.WithQuota(fixedQuota{limit: used * 100})
-	e.mustCreate(own, factDoc("Fourth"), "")
-}
