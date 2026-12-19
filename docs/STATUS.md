@@ -38,7 +38,11 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 `./scripts/regression.ps1` on Windows 11, Go 1.27.4, 2026-12-18:
 **272 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
 CI (`.github/workflows/ci.yml`) runs gofmt + vet, the full suite on Windows,
-Linux and macOS, and the race suite on Linux.
+Linux and macOS, and the race suite on Linux. Checkout uses
+`actions/checkout@v7`: the repository is SHA-256, and checkout v4 fails on
+SHA-256 repositories with "couldn't find remote ref" (actions/checkout#1843;
+SHA-256 support landed in v6.0.3). Every CI run before this fix failed at
+checkout, so the suite had never run on GitHub; it now does.
 Twenty-two packages. Performance (INV-5) is measured by `go test -bench .`:
 on the benchmark host (AMD Ryzen 9 9950X3D) a full evaluation over 130 seeded
 resources (10 Tier 1 rules + 120 Tier 2 facts, all context fields known) takes
