@@ -7,10 +7,13 @@
 package evaluation
 
 import (
+	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/NMBR5sgit/Synlibra/internal/rules"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 // Limits bound an evaluation (MATCH §18). Every limit produces an explicit
@@ -112,6 +115,7 @@ const (
 	ReasonExplicitRequest = "explicit_request"
 	ReasonTrigger         = "trigger"
 	ReasonDependency      = "dependency"
+	ReasonOrgMandate      = "organization_mandate"
 )
 
 // Delivery statuses of a reference (MATCH §15.2, §15.4). Core never claims
@@ -161,6 +165,7 @@ const (
 	OmitExpired           = "outside_validity_period"
 	OmitSuperseded        = "superseded"
 	OmitOverridden        = "overridden_by_higher_authority"
+	OmitRestricted        = "restricted_by_organization"
 	OmitUntrustedConflict = "unresolved_untrusted_conflict"
 )
 
@@ -242,21 +247,24 @@ type Error struct {
 
 // Evaluation error codes.
 const (
-	ErrMandatoryUnavailable  = "mandatory_resource_unavailable"
-	ErrMandatoryCorrupt      = "mandatory_resource_corrupt"
-	ErrMandatoryDependency   = "mandatory_dependency_unavailable"
-	ErrMandatoryInvalid      = "mandatory_definition_invalid"
-	ErrMandatoryUnknown      = "mandatory_context_unknown"
-	ErrClarification         = "clarification_required"
-	ErrUnknownFailure        = "unknown_context_failure"
-	ErrMandatoryOverflow     = "mandatory_context_overflow"
-	ErrInvalidSupersession   = "invalid_supersession"
-	ErrDependencyCycle       = "dependency_cycle"
-	ErrDependencyLimit       = "dependency_limit_exceeded"
-	ErrCandidateLimit        = "candidate_limit_exceeded"
-	ErrAcknowledgment        = "acknowledgment_required"
-	ErrPolicyUnavailable     = "policy_unavailable"
-	ErrPolicyStale           = "policy_stale"
+	ErrMandatoryUnavailable = "mandatory_resource_unavailable"
+	ErrMandatoryCorrupt     = "mandatory_resource_corrupt"
+	ErrMandatoryDependency  = "mandatory_dependency_unavailable"
+	ErrMandatoryInvalid     = "mandatory_definition_invalid"
+	ErrMandatoryUnknown     = "mandatory_context_unknown"
+	ErrClarification        = "clarification_required"
+	ErrUnknownFailure       = "unknown_context_failure"
+	ErrMandatoryOverflow    = "mandatory_context_overflow"
+	ErrInvalidSupersession  = "invalid_supersession"
+	ErrDependencyCycle      = "dependency_cycle"
+	ErrDependencyLimit      = "dependency_limit_exceeded"
+	ErrCandidateLimit       = "candidate_limit_exceeded"
+	ErrAcknowledgment       = "acknowledgment_required"
+	ErrPolicyUnavailable    = "policy_unavailable"
+	ErrPolicyStale          = "policy_stale"
+	// ErrOrgOverride reports that a caller or local setting tried to remove
+	// organization content and was overridden (R-22). Informational.
+	ErrOrgOverride           = "overridden_by_organization"
 	ErrEnforcementLimitation = "enforcement_not_guaranteed"
 	ErrAuditUnavailable      = "audit_unavailable"
 	ErrUnresolvedConflict    = "unresolved_conflict"
@@ -300,4 +308,53 @@ func (r *Result) AckBlocked() bool {
 		}
 	}
 	return true
+}
+
+// OrgPolicy is the enforceable resource part of the active organizational
+// policy for one person (R-22). Organization rules override anything a user
+// set locally, and organization content always prevails over local content.
+type OrgPolicy struct {
+	Mandates     []Mandate
+	Restrictions []Restriction
+	// PayloadHashes maps a resource ID to the content digest the
+	// organization declared for it; delivered content must match.
+	PayloadHashes map[string]string
+}
+
+// Mandate is one organization-mandated resource.
+type Mandate struct {
+	ResourceID string
+	RevisionID *string
+}
+
+// Restriction withholds matching non-organizational resources.
+type Restriction struct {
+	ID            string
+	ResourceIDs   []string
+	ResourceTypes []string
+	// Authorities restricted; empty means every authority below organization.
+	Authorities []string
+}
+
+// OrgPolicySource is implemented by requirement sources backed by signed
+// organizational policy.
+type OrgPolicySource interface {
+	OrgPolicy(ctx context.Context, q storage.Q, human string) (*OrgPolicy, error)
+}
+
+// orgAuthority reports whether an authority is organization policy or higher;
+// such content can never be excluded, restricted or outranked locally.
+func orgAuthority(a string) bool {
+	return authorityRank[a] != 0 && authorityRank[a] <= authorityRank[AuthorityOrganization]
+}
+
+// restricts reports whether r withholds candidate k.
+func (r Restriction) restricts(k *cand) bool {
+	if orgAuthority(k.authority) {
+		return false
+	}
+	if len(r.Authorities) > 0 && !slices.Contains(r.Authorities, k.authority) {
+		return false
+	}
+	return slices.Contains(r.ResourceIDs, k.res.ID) || slices.Contains(r.ResourceTypes, k.res.Type)
 }

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -414,4 +415,80 @@ func TestFreshnessSource(t *testing.T) {
 	if f, err := src.Freshness(ctx, solo.db.Read(), solo.clk.Now()); err != nil || f.Expired {
 		t.Fatalf("standalone: %+v %v", f, err)
 	}
+}
+
+func TestResourceSectionsAndOrgPolicy(t *testing.T) {
+	e := newEnv(t)
+	human, ext, ns := ids.New(), "emp-7", "org"
+	e.tx(func(tx *storage.Tx) error {
+		return tx.InsertPrincipal(ctx, &storage.Principal{ID: human, Type: "local_user", DisplayName: "h", Source: "local", Status: "active", ExternalID: &ext, IDNamespace: &ns})
+	})
+	src := Source{}
+	if _, err := src.OrgPolicy(ctx, e.db.Read(), human); errs.CodeOf(err) != errs.PolicyInvalid {
+		t.Fatalf("enrolled without bundle: %v", err)
+	}
+	mine, theirs, restricted := ids.New(), ids.New(), ids.New()
+	empScope := func(id string) map[string]any {
+		return map[string]any{"machine_ids": []any{}, "team_ids": []any{}, "employee_ids": []any{id}}
+	}
+	d := e.doc(1, 0)
+	pol := d["policy"].(map[string]any)
+	pol["mandatory_resources"] = []any{
+		map[string]any{"resource_id": mine, "revision_id": nil, "scope": nil},
+		map[string]any{"resource_id": theirs, "revision_id": nil, "scope": empScope("emp-9")},
+	}
+	pol["resource_restrictions"] = []any{
+		map[string]any{"restriction_id": "r1", "resource_ids": []any{restricted}, "resource_types": []any{}, "authorities": []any{"imported"}, "scope": nil},
+		map[string]any{"restriction_id": "r2", "resource_ids": []any{}, "resource_types": []any{"skill"}, "authorities": []any{}, "scope": empScope("emp-9")},
+	}
+	d["resource_payloads"] = []any{map[string]any{"resource_id": mine, "sha256": strings.Repeat("a", 64), "size": 10}}
+	if _, err := e.apply(d); err != nil {
+		t.Fatal(err)
+	}
+	p, err := src.OrgPolicy(ctx, e.db.Read(), human)
+	if err != nil || len(p.Mandates) != 1 || p.Mandates[0].ResourceID != mine || len(p.Restrictions) != 1 || p.Restrictions[0].ID != "r1" ||
+		p.Restrictions[0].Authorities[0] != "imported" || p.PayloadHashes[mine] != strings.Repeat("a", 64) {
+		t.Fatalf("org policy %+v %v", p, err)
+	}
+	solo := newEnv(t)
+	solo.tx(func(tx *storage.Tx) error { return tx.PutPolicyState(ctx, &storage.PolicyState{}) })
+	if p, err := src.OrgPolicy(ctx, solo.db.Read(), human); err != nil || p != nil {
+		t.Fatalf("standalone %+v %v", p, err)
+	}
+
+	// Invalid sections are refused as a whole bundle.
+	bad := func(name string, f func(pol map[string]any)) {
+		t.Helper()
+		d := e.doc(2, 1)
+		f(d["policy"].(map[string]any))
+		_, err := e.apply(d)
+		if ReasonOf(err) != ReasonInvalidPolicy {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	restr := func(m map[string]any) []any {
+		base := map[string]any{"restriction_id": "x", "resource_ids": []any{ids.New()}, "resource_types": []any{}, "authorities": []any{}, "scope": nil}
+		for k, v := range m {
+			base[k] = v
+		}
+		return []any{base}
+	}
+	bad("mandate not uuid", func(p map[string]any) {
+		p["mandatory_resources"] = []any{map[string]any{"resource_id": "x", "revision_id": nil, "scope": nil}}
+	})
+	bad("duplicate mandate", func(p map[string]any) {
+		m := map[string]any{"resource_id": mine, "revision_id": nil, "scope": nil}
+		p["mandatory_resources"] = []any{m, m}
+	})
+	bad("restriction targets organization authority", func(p map[string]any) {
+		p["resource_restrictions"] = restr(map[string]any{"authorities": []any{"organization_policy"}})
+	})
+	bad("restriction names nothing", func(p map[string]any) {
+		p["resource_restrictions"] = restr(map[string]any{"resource_ids": []any{}})
+	})
+	bad("restriction of a mandated resource", func(p map[string]any) {
+		p["mandatory_resources"] = []any{map[string]any{"resource_id": mine, "revision_id": nil, "scope": nil}}
+		p["resource_restrictions"] = restr(map[string]any{"resource_ids": []any{mine}})
+	})
+	bad("empty restriction id", func(p map[string]any) { p["resource_restrictions"] = restr(map[string]any{"restriction_id": ""}) })
 }

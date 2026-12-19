@@ -172,3 +172,7 @@ as each phase begins. Handoff §25-37 acceptance criteria map 1:1 to new rows.
 | SY-2 | Policy cycle: activate, confirm, forged bundle reported, no rollback via the service | SYNC 12, R-21 | Syncer.cycle | TestPolicySync | Done |
 | SY-3 | Audit upload: durable ack only, partial ack, idempotent retry, never past what was sent | SYNC 15, R-21 | uploadAudit | TestAuditUpload, TestAuditPartialAckKeepsRemainder, TestLostAcknowledgmentIsRetriedAsSameBatch, TestAuditAcknowledgmentIsNotTrustedBlindly | Done |
 | SY-4 | Backoff with jitter; subscription states | SYNC 22, 23, R-21 | inish, NextBackoff | TestBackoff, TestSubscriptionStates, TestRevokedCredentialAndRetryAfterRejection | Done |
+| OR-1 | Organization content always prevails over local content (hard-coded) | R-22, MATCH | `authorityRank`, `applyConflicts` | `TestOrganizationContentAlwaysPrevails`, `TestConflictsAndSupersession` | Done |
+| OR-2 | Exclusions and type filters cannot remove organization content | R-22 | `excludedBy`, `selectConditional` | `TestCallerCannotRemoveOrganizationContent` | Done |
+| OR-3 | Bundle mandates: Tier 1, pinned revision, declared digest, never skipped | SYNC 12.2, R-22 | `applyMandates`, `Source.OrgPolicy` | `TestOrganizationMandates`, `TestResourceSectionsAndOrgPolicy` | Done |
+| OR-4 | Bundle restrictions withhold local content at every tier, never organization content | SYNC 12.2, R-22 | `applyRestrictions` | `TestOrganizationRestrictions`, `TestResourceSectionsAndOrgPolicy` | Done |

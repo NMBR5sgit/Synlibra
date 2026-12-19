@@ -20,6 +20,14 @@ import (
 // an empty list, and the caller reports the evaluation as incomplete.
 type Source struct{}
 
+// Core wires Source as its only requirement source; it must carry every
+// organizational policy capability the evaluation engine looks for.
+var (
+	_ evaluation.RequirementSource = Source{}
+	_ evaluation.FreshnessSource   = Source{}
+	_ evaluation.OrgPolicySource   = Source{}
+)
+
 // Requirements implements evaluation.RequirementSource.
 func (Source) Requirements(ctx context.Context, q storage.Q, _ authorization.Subject, human string) ([]evaluation.Requirement, error) {
 	st, err := q.GetPolicyState(ctx)
@@ -101,4 +109,51 @@ func (Source) Freshness(ctx context.Context, q storage.Q, now time.Time) (evalua
 		f.Expired = true
 	}
 	return f, nil
+}
+
+// OrgPolicy implements evaluation.OrgPolicySource: the mandates and
+// restrictions of the active bundle that address this person, plus the
+// payload digests the organization declared. Standalone has none; an
+// enrolled installation without a verified bundle is undeterminable.
+func (Source) OrgPolicy(ctx context.Context, q storage.Q, human string) (*evaluation.OrgPolicy, error) {
+	st, err := q.GetPolicyState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if st.OrganizationID == nil {
+		return nil, nil
+	}
+	pb, err := q.ActivePolicyBundle(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if pb == nil {
+		return nil, errs.New(errs.PolicyInvalid, "No verified organizational policy is active.")
+	}
+	b, _, err := Parse([]byte(pb.ManifestJSON))
+	if err != nil {
+		return nil, errs.Wrap(errs.PolicyInvalid, "The active policy bundle cannot be read.", err)
+	}
+	var external string
+	if p, err := q.GetPrincipal(ctx, human); err != nil {
+		return nil, err
+	} else if p != nil && p.ExternalID != nil {
+		external = *p.ExternalID
+	}
+	out := &evaluation.OrgPolicy{PayloadHashes: map[string]string{}}
+	for _, m := range b.Policy.MandatoryResources {
+		if applies(b.Scope, m.Scope, external) {
+			out.Mandates = append(out.Mandates, evaluation.Mandate{ResourceID: m.ResourceID, RevisionID: m.RevisionID})
+		}
+	}
+	for _, r := range b.Policy.ResourceRestrictions {
+		if applies(b.Scope, r.Scope, external) {
+			out.Restrictions = append(out.Restrictions, evaluation.Restriction{ID: r.RestrictionID, ResourceIDs: r.ResourceIDs,
+				ResourceTypes: r.ResourceTypes, Authorities: r.Authorities})
+		}
+	}
+	for _, p := range b.ResourcePayloads {
+		out.PayloadHashes[p.ResourceID] = p.SHA256
+	}
+	return out, nil
 }

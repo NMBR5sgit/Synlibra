@@ -116,6 +116,8 @@ type cand struct {
 	tier      int
 	problem   string // "" or an Omit* reason
 	eval      rules.Evaluation
+	// mandated: an organization mandate makes it Tier 1 unconditionally.
+	mandated bool
 }
 
 func (k *cand) ref(reason string) Ref {
@@ -348,7 +350,17 @@ func (e *Engine) evaluate(ctx context.Context, q storage.Q, c resources.Caller, 
 		byID[k.res.ID] = k
 	}
 
-	sel := &selection{out: out, byID: byID, explicit: map[string]bool{}}
+	sel := &selection{out: out, byID: byID, explicit: map[string]bool{}, restricted: map[string]bool{}}
+	// Stage 4b: organizational resource policy (R-22). Organization rules
+	// override local settings: restrictions withhold local content, mandates
+	// make organization content Tier 1. An undeterminable policy contributes
+	// nothing here and blocks the evaluation at stage 9.
+	pol, err := e.orgPolicy(ctx, q, human)
+	if err != nil {
+		return nil, err
+	}
+	cands = e.applyRestrictions(pol, cands, sel)
+	e.applyMandates(pol, sel)
 	// Stage 5: every applicable Tier 1 rule, no ranking (MATCH §8.1).
 	e.selectMandatory(cands, mctx, sel)
 	// Stage 6: Tier 2.
@@ -411,6 +423,7 @@ type selection struct {
 	mandatory   []*selected
 	conditional []*selected
 	explicit    map[string]bool
+	restricted  map[string]bool
 	deps        map[string]*depNode
 	depOrder    []string
 	overflow    bool
@@ -435,7 +448,9 @@ func (e *Engine) selectMandatory(cands []*cand, mctx *rules.Context, sel *select
 		}
 		out.MandatoryEvaluated++
 		reason := ReasonUnconditional
-		if k.problem != OmitCorrupt && k.problem != OmitInvalidDefinition && k.prof.Matching != nil && !rules.IsUnconditional(k.prof.Matching) {
+		if k.mandated {
+			reason = ReasonOrgMandate
+		} else if k.problem != OmitCorrupt && k.problem != OmitInvalidDefinition && k.prof.Matching != nil && !rules.IsUnconditional(k.prof.Matching) {
 			ev, ok := rules.Evaluate(k.prof.Matching, mctx)
 			if !ok {
 				k.problem = OmitInvalidDefinition
@@ -507,6 +522,9 @@ func (e *Engine) selectConditional(ctx context.Context, q storage.Q, c resources
 	for _, id := range explicit {
 		sel.explicit[id] = true
 		k := sel.byID[id]
+		if k == nil && sel.restricted[id] {
+			continue // already reported by the restriction stage
+		}
 		if k == nil {
 			// Not readable or not present: indistinguishable (MATCH §7.3).
 			out.Omissions = append(out.Omissions, Omission{ResourceID: id, Tier: 2, Reason: OmitUnavailable})
@@ -519,14 +537,16 @@ func (e *Engine) selectConditional(ctx context.Context, q storage.Q, c resources
 			out.Omissions = append(out.Omissions, Omission{ResourceID: id, Tier: 2, Reason: k.problem})
 			continue
 		}
-		if excluded[id] || excluded[k.res.Type] {
+		if excludedBy(out, excluded, k) {
 			out.Omissions = append(out.Omissions, Omission{ResourceID: id, Tier: 2, Reason: OmitExcluded})
 			continue
 		}
 		sel.conditional = append(sel.conditional, &selected{k: k, reason: ReasonExplicitRequest})
 	}
 	for _, k := range cands {
-		if k.tier != 2 || sel.explicit[k.res.ID] || (len(types) > 0 && !types[k.res.Type]) {
+		// A type filter narrows local content only: matched organization
+		// content is delivered whatever the caller asked for (R-22).
+		if k.tier != 2 || sel.explicit[k.res.ID] || (len(types) > 0 && !types[k.res.Type] && !orgAuthority(k.authority)) {
 			continue
 		}
 		reason := ""
@@ -558,7 +578,7 @@ func (e *Engine) selectConditional(ctx context.Context, q storage.Q, c resources
 			out.Omissions = append(out.Omissions, Omission{ResourceID: k.res.ID, Tier: 2, Reason: k.problem})
 			continue
 		}
-		if excluded[k.res.ID] || excluded[k.res.Type] {
+		if excludedBy(out, excluded, k) {
 			out.Omissions = append(out.Omissions, Omission{ResourceID: k.res.ID, Tier: 2, Reason: OmitExcluded})
 			continue
 		}
@@ -679,4 +699,86 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// excludedBy applies caller exclusions. Organization and Core content can
+// never be excluded; an attempt is reported and overridden (R-22).
+func excludedBy(out *Result, excluded map[string]bool, k *cand) bool {
+	if !excluded[k.res.ID] && !excluded[k.res.Type] {
+		return false
+	}
+	if orgAuthority(k.authority) {
+		out.Errors = append(out.Errors, Error{Code: ErrOrgOverride, ResourceID: k.res.ID,
+			Message: "an exclusion was ignored: organization content cannot be excluded"})
+		return false
+	}
+	return true
+}
+
+func (e *Engine) orgPolicy(ctx context.Context, q storage.Q, human string) (*OrgPolicy, error) {
+	src, ok := e.Requirements.(OrgPolicySource)
+	if !ok {
+		return nil, nil
+	}
+	p, err := src.OrgPolicy(ctx, q, human)
+	if errs.CodeOf(err) == errs.PolicyInvalid {
+		return nil, nil // reported as policy_unavailable at stage 9
+	}
+	return p, err
+}
+
+// applyRestrictions withholds every candidate an organization restriction
+// names, at any tier: a restriction overrides a local Tier 1 rule too.
+func (e *Engine) applyRestrictions(pol *OrgPolicy, cands []*cand, sel *selection) []*cand {
+	if pol == nil || len(pol.Restrictions) == 0 {
+		return cands
+	}
+	kept := cands[:0:0]
+	for _, k := range cands {
+		hit := false
+		for _, r := range pol.Restrictions {
+			hit = hit || r.restricts(k)
+		}
+		if !hit {
+			kept = append(kept, k)
+			continue
+		}
+		delete(sel.byID, k.res.ID)
+		sel.restricted[k.res.ID] = true
+		sel.out.Omissions = append(sel.out.Omissions, Omission{ResourceID: k.res.ID, Tier: k.tier, Reason: OmitRestricted})
+	}
+	return kept
+}
+
+// applyMandates makes every organization-mandated resource Tier 1. A mandate
+// that cannot be honored (absent, unreadable, not organization content, the
+// wrong revision, or content that differs from the declared digest) makes
+// the mandatory set incomplete; it is never silently skipped.
+func (e *Engine) applyMandates(pol *OrgPolicy, sel *selection) {
+	if pol == nil {
+		return
+	}
+	out := sel.out
+	for _, m := range pol.Mandates {
+		k := sel.byID[m.ResourceID]
+		switch {
+		case k == nil:
+			out.MandatoryEvaluated++
+			out.fail(rules.StatusMandatoryIncomplete, Error{Code: ErrMandatoryUnavailable, ResourceID: m.ResourceID,
+				Message: "an organization-mandated resource is not available on this machine"})
+			continue
+		case !orgAuthority(k.authority):
+			out.MandatoryEvaluated++
+			out.fail(rules.StatusMandatoryIncomplete, Error{Code: ErrMandatoryInvalid, ResourceID: m.ResourceID,
+				Message: "the resource the organization mandates is not organization content on this machine"})
+			continue
+		}
+		if k.problem == "" && m.RevisionID != nil && k.rev.ID != *m.RevisionID {
+			k.problem = OmitUnavailable
+		}
+		if h, ok := pol.PayloadHashes[k.res.ID]; ok && k.problem == "" && k.rev.ContentHash != h {
+			k.problem = OmitCorrupt
+		}
+		k.tier, k.mandated = 1, true
+	}
 }

@@ -72,17 +72,42 @@ type AckRequirement struct {
 	Scope          *Scope  `json:"scope"`
 }
 
-// Body is the enforceable policy content. Acknowledgment requirements and
-// freshness are enforced by Core today; the remaining sections are verified,
-// stored and reported but their enforcement is not implemented yet (R-20).
+// MandatoryResource is an organization resource that must be delivered to
+// the people in scope, whatever they configured locally (R-22).
+type MandatoryResource struct {
+	ResourceID string `json:"resource_id"`
+	// RevisionID pins one revision; nil accepts the current revision.
+	RevisionID *string `json:"revision_id"`
+	Scope      *Scope  `json:"scope"`
+}
+
+// ResourceRestriction withholds non-organizational resources from delivery
+// (R-22). It can never target organization or Core content.
+type ResourceRestriction struct {
+	RestrictionID string   `json:"restriction_id"`
+	ResourceIDs   []string `json:"resource_ids"`
+	ResourceTypes []string `json:"resource_types"`
+	// Authorities limits the restriction to these authorities (local_user,
+	// imported, untrusted); empty means all three.
+	Authorities []string `json:"authorities"`
+	Scope       *Scope   `json:"scope"`
+}
+
+// Restrictable authorities: everything below organization policy.
+var restrictable = map[string]bool{"local_user": true, "imported": true, "untrusted": true}
+
+// Body is the enforceable policy content. Acknowledgment requirements,
+// freshness, mandatory resources and resource restrictions are enforced by
+// Core; storage and client restrictions and enforcement settings are
+// verified and stored but not enforced yet (R-20, R-22).
 type Body struct {
-	MandatoryResources   []any            `json:"mandatory_resources"`
-	ResourceRestrictions []any            `json:"resource_restrictions"`
-	AckRequirements      []AckRequirement `json:"acknowledgment_requirements"`
-	StorageRestrictions  []any            `json:"storage_restrictions"`
-	ClientRestrictions   []any            `json:"client_restrictions"`
-	EnforcementSettings  map[string]any   `json:"enforcement_settings"`
-	Freshness            Freshness        `json:"freshness"`
+	MandatoryResources   []MandatoryResource   `json:"mandatory_resources"`
+	ResourceRestrictions []ResourceRestriction `json:"resource_restrictions"`
+	AckRequirements      []AckRequirement      `json:"acknowledgment_requirements"`
+	StorageRestrictions  []any                 `json:"storage_restrictions"`
+	ClientRestrictions   []any                 `json:"client_restrictions"`
+	EnforcementSettings  map[string]any        `json:"enforcement_settings"`
+	Freshness            Freshness             `json:"freshness"`
 }
 
 // Payload is a resource declared by the bundle. Its hash is covered by the
@@ -284,6 +309,43 @@ func validatePolicy(b *Bundle) error {
 		if !ids.IsUUID(p.ResourceID) || len(p.SHA256) != 64 || p.Size < 0 {
 			return inv("A declared resource payload is invalid.")
 		}
+	}
+	if len(b.Policy.MandatoryResources) > 1024 || len(b.Policy.ResourceRestrictions) > 1024 {
+		return inv("The bundle exceeds the permitted number of entries.")
+	}
+	mandated := map[string]bool{}
+	for _, m := range b.Policy.MandatoryResources {
+		if !ids.IsUUID(m.ResourceID) || (m.RevisionID != nil && !ids.IsUUID(*m.RevisionID)) || mandated[m.ResourceID] {
+			return inv("Mandatory resources must be unique UUIDs with an optional UUID revision.")
+		}
+		mandated[m.ResourceID] = true
+	}
+	seenR := map[string]bool{}
+	for _, r := range b.Policy.ResourceRestrictions {
+		switch {
+		case r.RestrictionID == "" || len(r.RestrictionID) > 256 || seenR[r.RestrictionID]:
+			return inv("Restriction identifiers must be unique and 1-256 bytes.")
+		case len(r.ResourceIDs) == 0 && len(r.ResourceTypes) == 0:
+			return inv("A restriction must name resources or resource types.")
+		case len(r.ResourceIDs) > 1024 || len(r.ResourceTypes) > 64 || len(r.Authorities) > 3:
+			return inv("A restriction exceeds the permitted number of entries.")
+		}
+		for _, id := range r.ResourceIDs {
+			if !ids.IsUUID(id) || mandated[id] {
+				return inv("Restricted resource identifiers must be UUIDs and cannot also be mandatory.")
+			}
+		}
+		for _, t := range r.ResourceTypes {
+			if t == "" || len(t) > 64 {
+				return inv("Restricted resource types must be 1-64 bytes.")
+			}
+		}
+		for _, a := range r.Authorities {
+			if !restrictable[a] {
+				return inv("A restriction can only target local_user, imported or untrusted authority.")
+			}
+		}
+		seenR[r.RestrictionID] = true
 	}
 	return nil
 }
