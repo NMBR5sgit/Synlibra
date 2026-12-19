@@ -138,6 +138,9 @@ atomic, integrity healthy after reopen).
    Kill Switch control per organization, the signed-bundle field it writes, an
    audit entry for who engaged or lifted it, and an end-to-end test against
    Core. Do not mark the kill switch done until that repo's half is built.
+   Same private-repo REMINDER for the storage limit (R-28): a per-organization
+   storage cap setting that writes `policy.storage_restrictions` into signed
+   bundles. Core enforces it already.
 5. Product questions are answered (section below); no owner input is outstanding.
 
 ## Product questions (answered by the owner)

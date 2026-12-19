@@ -57,6 +57,7 @@
     "CORE.RULE.CONTEXT_CAPACITY",
     "CORE.RULE.EVALUATION_INCOMPLETE",
     "CORE.RULE.INVALID_CONDITION",
+    "CORE.STORAGE.QUOTA_EXCEEDED",
     "CORE.SYNC.AUTH_FAILED",
     "CORE.SYNC.BACKOFF",
     "CORE.SYNC.ENROLLMENT_INVALID",
@@ -399,6 +400,12 @@
       "code": "CORE.RULE.INVALID_CONDITION",
       "conditional": false,
       "meaning": "Invalid matching condition.",
+      "retryable": false
+    },
+    {
+      "code": "CORE.STORAGE.QUOTA_EXCEEDED",
+      "conditional": false,
+      "meaning": "Local storage would exceed the organization's limit.",
       "retryable": false
     },
     {

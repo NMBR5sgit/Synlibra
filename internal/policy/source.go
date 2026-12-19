@@ -210,3 +210,35 @@ func (Source) Evaluate(ctx context.Context, q storage.Q, _ *authorization.Contex
 	}
 	return authorization.PolicyBlocked, "organization_lockdown", nil
 }
+
+// StorageLimit returns the strictest storage cap of the active bundle, or 0
+// for none (R-28). It follows the same expiry rule as the other organization
+// rules: once freshness has expired under disable_organization_rules, the cap
+// no longer applies.
+func (s Source) StorageLimit(ctx context.Context, q storage.Q) (int64, error) {
+	st, err := q.GetPolicyState(ctx)
+	if err != nil || st.OrganizationID == nil {
+		return 0, err
+	}
+	pb, err := q.ActivePolicyBundle(ctx)
+	if err != nil || pb == nil {
+		return 0, err
+	}
+	b, _, err := Parse([]byte(pb.ManifestJSON))
+	if err != nil {
+		return 0, nil
+	}
+	var limit int64
+	for _, r := range b.Policy.StorageRestrictions {
+		if limit == 0 || r.MaxTotalBytes < limit {
+			limit = r.MaxTotalBytes
+		}
+	}
+	if limit == 0 {
+		return 0, nil
+	}
+	if f, err := s.Freshness(ctx, q, clock.System{}.Now()); err == nil && f.Expired && f.Behavior == AfterDisableOrg {
+		return 0, nil
+	}
+	return limit, nil
+}

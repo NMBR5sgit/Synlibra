@@ -37,6 +37,7 @@ type Service struct {
 	authz    *authorization.Engine
 	features func() []string
 	aead     cipher.AEAD // seals resource.list continuation tokens
+	quota    QuotaSource // optional organization storage cap (R-28)
 }
 
 // NewService returns a service. features lists the Core feature identifiers
@@ -265,6 +266,13 @@ func (s *Service) writeRevision(ctx context.Context, tx *storage.Tx, c Caller, r
 			return nil, errs.New(errs.ResourceDependencyFailure, "attachment content is not available in managed storage").
 				WithDetails(map[string]any{"path": fmt.Sprintf("$.attachments[%d]", i)})
 		}
+	}
+	incoming := int64(len(d.Canonical))
+	for _, at := range d.Attachments {
+		incoming += at.Size
+	}
+	if err := s.checkQuota(ctx, tx, c, res, incoming); err != nil {
+		return nil, err
 	}
 	for i, m := range d.Members {
 		if m.ResourceID == res.ID {

@@ -297,6 +297,24 @@ func (t *Tx) InsertProvenance(ctx context.Context, p *Provenance) error {
 	return classify(err, "provenance cannot be stored")
 }
 
+// LocalStorageBytes is the managed storage used by local (non-organization)
+// resources: every revision's content plus each attachment blob they
+// reference, counted once (R-28). Organization content is the organization's
+// own and never counts against its quota.
+func (q Q) LocalStorageBytes(ctx context.Context) (int64, error) {
+	var n int64
+	err := q.q.QueryRowContext(ctx, `SELECT
+		COALESCE((SELECT SUM(v.content_size) FROM resource_revisions v JOIN resources r ON r.id = v.resource_id
+			WHERE r.organization_id IS NULL), 0)
+		+ COALESCE((SELECT SUM(b.size_bytes) FROM blobs b WHERE b.sha256 IN (
+			SELECT rb.blob_sha256 FROM revision_blob_refs rb JOIN resource_revisions v ON v.id = rb.revision_id
+			JOIN resources r ON r.id = v.resource_id WHERE r.organization_id IS NULL)), 0)`).Scan(&n)
+	if err != nil {
+		return 0, classify(err, "storage usage cannot be read")
+	}
+	return n, nil
+}
+
 // OrgInstalled is an organization resource and the packages that installed or
 // updated it (the package→resource registry of R-25 §6).
 type OrgInstalled struct {

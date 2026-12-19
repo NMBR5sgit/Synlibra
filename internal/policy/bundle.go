@@ -102,6 +102,14 @@ type ResourceRestriction struct {
 // Restrictable authorities: everything below organization policy.
 var restrictable = map[string]bool{"local_user": true, "imported": true, "untrusted": true}
 
+// StorageRestriction caps the managed storage local (non-organization) content
+// may use on a machine (R-28). The spec leaves the entry undefined; this is
+// the definition. The strictest entry wins.
+type StorageRestriction struct {
+	RestrictionID string `json:"restriction_id"`
+	MaxTotalBytes int64  `json:"max_total_bytes"`
+}
+
 // Lockdown is the organization's kill switch (R-27 item 3), as in the Standing
 // Rules Database. While Active in the verified bundle, evaluation delivers
 // nothing but the lockdown rule and local resource writes are frozen. A later
@@ -123,7 +131,7 @@ type Body struct {
 	MandatoryResources   []MandatoryResource   `json:"mandatory_resources"`
 	ResourceRestrictions []ResourceRestriction `json:"resource_restrictions"`
 	AckRequirements      []AckRequirement      `json:"acknowledgment_requirements"`
-	StorageRestrictions  []any                 `json:"storage_restrictions"`
+	StorageRestrictions  []StorageRestriction  `json:"storage_restrictions"`
 	ClientRestrictions   []any                 `json:"client_restrictions"`
 	EnforcementSettings  map[string]any        `json:"enforcement_settings"`
 	Freshness            Freshness             `json:"freshness"`
@@ -321,6 +329,16 @@ func validatePolicy(b *Bundle) error {
 	}
 	if !afterBehaviors[f.BehaviorAfterExpiration] {
 		return inv("behavior_after_expiration is not a known behavior.")
+	}
+	if len(b.Policy.StorageRestrictions) > 64 {
+		return inv("The bundle exceeds the permitted number of storage restrictions.")
+	}
+	seenS := map[string]bool{}
+	for _, s := range b.Policy.StorageRestrictions {
+		if s.RestrictionID == "" || len(s.RestrictionID) > 256 || seenS[s.RestrictionID] || s.MaxTotalBytes < 1 || s.MaxTotalBytes > 1<<50 {
+			return inv("Storage restrictions need a unique identifier and max_total_bytes between 1 and 2^50.")
+		}
+		seenS[s.RestrictionID] = true
 	}
 	if l := b.Policy.Lockdown; l != nil && (len(l.RuleText) > 2000 || len(l.Reason) > 1000) {
 		return inv("The lockdown rule text or reason is too long.")

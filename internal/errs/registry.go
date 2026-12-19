@@ -72,6 +72,8 @@ const (
 	TransferInvalidChunk Code = "CORE.TRANSFER.INVALID_CHUNK"
 	TransferNotFound     Code = "CORE.TRANSFER.NOT_FOUND"
 	TransferTooLarge     Code = "CORE.TRANSFER.TOO_LARGE"
+	// StorageQuotaExceeded: the organization's storage restriction (R-28) would be exceeded.
+	StorageQuotaExceeded Code = "CORE.STORAGE.QUOTA_EXCEEDED"
 	TransferIncomplete   Code = "CORE.TRANSFER.INCOMPLETE"
 	TransferDigest       Code = "CORE.TRANSFER.DIGEST_MISMATCH"
 
@@ -162,6 +164,7 @@ func init() {
 	reg(TransferInvalidChunk, "Chunk invalid or out of order.", false, true)
 	reg(TransferNotFound, "Transfer not found.", false, false)
 	reg(TransferTooLarge, "Transfer exceeds limits.", false, false)
+	reg(StorageQuotaExceeded, "Local storage would exceed the organization's limit.", false, false)
 	reg(TransferIncomplete, "Transfer incomplete.", false, false)
 	reg(TransferDigest, "Transfer digest mismatch.", false, false)
 
