@@ -138,20 +138,19 @@ atomic, integrity healthy after reopen).
    Kill Switch control per organization, the signed-bundle field it writes, an
    audit entry for who engaged or lifted it, and an end-to-end test against
    Core. Do not mark the kill switch done until that repo's half is built.
-5. Open product questions below, before release.
+5. Product questions are answered (section below); no owner input is outstanding.
 
-## Open product questions (needed before release, not before implementation)
+## Product questions (answered by the owner)
 
-1. Should Tier 1 have a hard size budget, and if so what happens when the
-   budget is exceeded? The specs say Tier 1 is never silently trimmed, so the
-   current design returns `incomplete` with a warning rather than truncating.
-2. Should the default owner display name come from the OS account name (current
-   behavior) or be asked for at init?
-3. Org mode only: should organization-scoped Tier 1 rules from the Compliance
-   Engine bypass local owner opt-out? The specs imply yes for mandatory policy.
-   Confirm. Standalone mode has no organizational rules at all (R-12).
-4. Which signing-key distribution model should be used for third-party
-   package publishers (Phase 6 trust anchors)?
-5. Should content an agent creates ever be eligible for Tier 1? Currently it is
-   `untrusted` and therefore indexed as effective Tier 2 until a person revises
-   it directly (R-15).
+1. Tier 1 size budget: none. A Tier 1 set that does not fit returns
+   `incomplete` with a warning, never a silent trim.
+2. Default owner display name: the OS account name.
+3. Organization Tier 1 rules win over local opt-out and local content (R-22).
+   Standalone mode has no organizational rules at all (R-12).
+4. Third-party package publishers: trust anchors are added manually by the
+   person.
+5. Agent-created content becomes trusted only by person approval, which makes
+   it a full rule at its declared tier (R-27 item 1).
+6. Accepted as a documented limitation (see Known limitations).
+7. Optional capability defaults: confirmed (backups On, the rest Off); see
+   `docs/SETTINGS_LAYOUT.md`.

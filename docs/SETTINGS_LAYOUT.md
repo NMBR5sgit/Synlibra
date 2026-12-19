@@ -26,7 +26,7 @@ never need most of them.
 - Local agent connections.
 - Database integrity checks.
 
-## Optional capabilities (draft; defaults to confirm)
+## Optional capabilities (defaults confirmed by the owner)
 
 | Capability | Default | Notes |
 |---|---|---|
