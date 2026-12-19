@@ -791,6 +791,18 @@ Owner direction (2026-12-18): on an installation enrolled in an organization, or
 3. Health is advisory. A service that refuses it doesn't stop policy or audit flowing; the cycle result carries `HealthError` with the stable code.
 4. **Not implemented: `/sync/v1/recovery/status`.** The spec names the endpoint but defines no payload or trigger. Building one would mean inventing a protocol. It is recorded as an open question.
 5. **Not implemented: resource payload transfer.** The bundle declares `resource_payloads` (ID, digest, size), but the spec defines no endpoint to fetch them. Core enforces the declared digest against any delivered content (R-22) but has no way to fetch it yet. It is an open question.
+## R-25 (proposed) Organization vault and resource delivery
+
+Owner direction (2026-12-18, tentative): each organization has a vault in the Compliance Engine holding its resources, and bundles link to them through packages. Owner was unsure, so this is a proposal awaiting confirmation; nothing below is implemented yet.
+
+1. **Vault.** The Compliance Engine stores org resources as signed Synlibra packages (the existing package format). Each package is addressed by its SHA-256.
+2. **Package key.** Packages are signed by an org `package_publisher` key bound to the tenant, never by a policy key (policy keys sign policy only, as `EvaluateTrust` already enforces). The key is delivered through bundle `trust_updates` with a new role `package`, so it is authorized by the policy signer and can be rotated and revoked like the others.
+3. **Link.** The bundle lists `resource_packages: [{sha256, size}]`. `resource_payloads` stays as the per-resource digest declaration that mandates are checked against (R-22).
+4. **Fetch.** `GET /sync/v1/packages/{sha256}` (machine-authenticated, size-capped). Core verifies size and digest before reading, then installs with the existing package service (`install_update`, scope `organization`), which keeps the original resource IDs, so mandates resolve.
+5. **Failure.** A package that is missing, oversized, has the wrong digest or isn't org-signed is never installed. Any mandate it would have satisfied reports `mandatory_resource_unavailable`, as it does today.
+6. **Removal.** A package dropped from a later bundle archives its org resources. It never touches personal resources (SYNC 17.2).
+
+Recovery status (`/sync/v1/recovery/status`) stays undefined. The owner is unsure; possible link to the standing-rules recovery handled in the Compliance Engine. Revisit when that engine is designed.
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a
