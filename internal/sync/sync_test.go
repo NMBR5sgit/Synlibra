@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	stdsync "sync"
@@ -55,6 +56,8 @@ type refServer struct {
 	heartbeats  int
 	forceStatus int
 	badExpiry   bool
+	healths     []HealthReport
+	healthFail  bool
 	notDurable  bool
 	machinePub  ed25519.PublicKey
 	credSeq     int
@@ -141,6 +144,15 @@ func (r *refServer) handle(w http.ResponseWriter, q *http.Request) {
 		var a PolicyAck
 		_ = json.NewDecoder(q.Body).Decode(&a)
 		r.policyAcks = append(r.policyAcks, a)
+		r.write(w, 200, map[string]any{})
+	case q.URL.Path == "/sync/v1/health":
+		if r.healthFail {
+			r.write(w, 404, map[string]any{"code": "SYNC_NOT_FOUND"})
+			return
+		}
+		var hr HealthReport
+		_ = json.NewDecoder(q.Body).Decode(&hr)
+		r.healths = append(r.healths, hr)
 		r.write(w, 200, map[string]any{})
 	case q.URL.Path == "/sync/v1/heartbeat":
 		r.heartbeats++
@@ -951,5 +963,105 @@ func TestEnrollmentStoresRecoveryKeys(t *testing.T) {
 	as, _ = e.db.Read().TrustAnchorsByKey(ctx, "org-key-1")
 	if len(as) != 1 || policy.RoleOf(&as[0]) != policy.RolePolicy {
 		t.Fatalf("policy anchor %+v", as)
+	}
+}
+
+func TestHealthReport(t *testing.T) {
+	e := newEnv(t)
+	e.enroll()
+	e.ref.publish(t, 1, 0, nil)
+	r, err := e.sync()
+	if err != nil || !r.HealthReported || len(e.ref.healths) != 1 {
+		t.Fatalf("health not sent: %v %+v", err, r)
+	}
+	h := e.ref.healths[0]
+	if h.MachineID != e.machine || h.CoreVersion != "1.2.0" || h.OS != runtime.GOOS || h.Arch != runtime.GOARCH || !h.DatabaseOK || h.Reasons == nil {
+		t.Fatalf("report %+v", h)
+	}
+	// Enrolled with a verified, fresh policy and an acknowledged audit queue.
+	if h.Status != HealthHealthy || !h.PolicyFresh || h.PolicySequence != 1 {
+		t.Fatalf("healthy machine reported %s %v seq=%d", h.Status, h.Reasons, h.PolicySequence)
+	}
+	// A report carries codes and counters only.
+	b, _ := json.Marshal(h)
+	for _, bad := range []string{"prompt", "secret", "token", "content", "conversation"} {
+		if strings.Contains(strings.ToLower(string(b)), bad) {
+			t.Fatalf("report mentions %q: %s", bad, b)
+		}
+	}
+	// Past the freshness deadline the policy is stale: degraded, not unhealthy.
+	e.clk.Advance(2 * time.Hour)
+	hh := e.s.BuildHealth(ctx)
+	if hh.Status != HealthDegraded || hh.PolicyFresh || !slices.Contains(hh.Reasons, "policy_stale") {
+		t.Fatalf("stale: %+v", hh)
+	}
+}
+
+func TestHealthReflectsFailuresAndQueue(t *testing.T) {
+	e := newEnv(t)
+	e.enroll()
+	// An unsent audit backlog and failing syncs degrade the machine.
+	e.ref.forceStatus = 503
+	if _, err := e.sync(); err == nil {
+		t.Fatal("expected failure")
+	}
+	h := e.s.BuildHealth(ctx)
+	if h.Status != HealthDegraded || h.SyncFailures != 1 || !slices.Contains(h.Reasons, "sync_failing") || h.LastErrorCode == nil {
+		t.Fatalf("after failure: %+v", h)
+	}
+	if h.AuditQueueDepth < 1 {
+		t.Fatalf("queue depth %d", h.AuditQueueDepth)
+	}
+	old := AuditQueueDegraded
+	AuditQueueDegraded = 0
+	defer func() { AuditQueueDegraded = old }()
+	if h := e.s.BuildHealth(ctx); !slices.Contains(h.Reasons, "audit_queue_deep") {
+		t.Fatalf("deep queue not reported: %+v", h)
+	}
+	// Not enrolled with any policy: no_policy_active.
+	e2 := newEnv(t)
+	if h := (&Syncer{DB: e2.db, MachineID: e2.machine, CoreVersion: "1.2.0"}).BuildHealth(ctx); !slices.Contains(h.Reasons, "no_policy_active") {
+		t.Fatalf("no policy: %+v", h)
+	}
+}
+
+func TestHealthRefusalDoesNotStopSync(t *testing.T) {
+	e := newEnv(t)
+	e.enroll()
+	e.ref.publish(t, 1, 0, nil)
+	e.ref.healthFail = true
+	r, err := e.sync()
+	if err != nil || r.HealthReported || r.HealthError == "" || r.AuditAckedThrough == 0 && e.ref.heartbeats == 0 {
+		t.Fatalf("a health refusal broke the cycle: %v %+v", err, r)
+	}
+	if e.ref.heartbeats == 0 {
+		t.Fatal("heartbeat skipped")
+	}
+}
+
+func TestHealthEdgeStates(t *testing.T) {
+	e := newEnv(t)
+	e.enroll()
+	e.ref.publish(t, 1, 0, nil)
+	if _, err := e.sync(); err != nil {
+		t.Fatal(err)
+	}
+	// An acknowledgment cursor beyond the log never yields a negative depth.
+	e.db.WithTx(ctx, func(tx *storage.Tx) error {
+		st, _ := tx.Q.GetSyncState(ctx)
+		st.AuditAckedSequence += 50
+		return tx.PutSyncState(ctx, st)
+	})
+	if h := e.s.BuildHealth(ctx); h.AuditQueueDepth != 0 {
+		t.Fatalf("depth %d", h.AuditQueueDepth)
+	}
+	// An active policy with no recorded freshness deadline is not fresh.
+	e.db.WithTx(ctx, func(tx *storage.Tx) error {
+		ps, _ := tx.Q.GetPolicyState(ctx)
+		ps.FreshnessDeadline = nil
+		return tx.PutPolicyState(ctx, ps)
+	})
+	if h := e.s.BuildHealth(ctx); h.PolicyFresh || !slices.Contains(h.Reasons, "policy_stale") {
+		t.Fatalf("no deadline: %+v", h)
 	}
 }

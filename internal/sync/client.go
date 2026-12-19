@@ -209,3 +209,37 @@ func (c *Client) Heartbeat(ctx context.Context, h Heartbeat) (*HeartbeatAck, err
 	var out HeartbeatAck
 	return &out, c.do(ctx, "POST", "/sync/v1/heartbeat", c.Credential, "", h, &out)
 }
+
+// Health states a machine reports about itself (§16). Dashboard derives
+// Unknown and Offline from silence; Core never reports them.
+const (
+	HealthHealthy   = "healthy"
+	HealthDegraded  = "degraded"
+	HealthUnhealthy = "unhealthy"
+)
+
+// HealthReport is the /sync/v1/health body. It carries counters and codes
+// only: never prompts, conversations, secrets or other local activity.
+type HealthReport struct {
+	MachineID        string   `json:"machine_id"`
+	ReportedAt       string   `json:"reported_at"`
+	Status           string   `json:"status"`
+	Reasons          []string `json:"reasons"`
+	CoreVersion      string   `json:"core_version"`
+	OS               string   `json:"os"`
+	Arch             string   `json:"arch"`
+	PolicySequence   int64    `json:"policy_sequence"`
+	PolicyGeneration int64    `json:"policy_generation"`
+	LastVerifiedAt   *string  `json:"last_policy_verified_at"`
+	PolicyFresh      bool     `json:"policy_fresh"`
+	AuditQueueDepth  int64    `json:"audit_queue_depth"`
+	SyncFailures     int64    `json:"sync_consecutive_failures"`
+	LastSyncAt       *string  `json:"last_sync_at"`
+	LastErrorCode    *string  `json:"last_error_code"`
+	LastRemoteCode   *string  `json:"last_remote_code"`
+	DatabaseOK       bool     `json:"database_ok"`
+}
+
+func (c *Client) ReportHealth(ctx context.Context, h HealthReport) error {
+	return c.do(ctx, "POST", "/sync/v1/health", c.Credential, "", h, nil)
+}

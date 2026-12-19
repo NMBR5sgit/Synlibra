@@ -236,3 +236,13 @@ func placeholders(n int) string {
 	}
 	return strings.Repeat("?,", n-1) + "?"
 }
+
+// LastAuditSequence returns the highest audit event sequence (0 when empty).
+func (q Q) LastAuditSequence(ctx context.Context) (int64, error) {
+	var n int64
+	err := q.q.QueryRowContext(ctx, "SELECT ifnull(max(event_sequence), 0) FROM audit_events").Scan(&n)
+	if err != nil {
+		return 0, classify(err, "audit position cannot be read")
+	}
+	return n, nil
+}

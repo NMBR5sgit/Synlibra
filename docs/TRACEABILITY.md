@@ -179,3 +179,4 @@ as each phase begins. Handoff §25-37 acceptance criteria map 1:1 to new rows.
 | CR-1 | Credential renewal requires machine-key possession; revoked is never retried | SYNC 10, R-23 | `renewIfDue`, `Renew` | `TestCredentialRenewal`, `TestRenewalRequiresTheMachineKey`, `TestRevokedCredentialIsNotRenewed` | Done |
 | KR-1 | Key rotation with overlap, no lockout, no key reuse | SYNC 12.6, R-23 | `planTrustUpdates` | `TestKeyRotationWithOverlap`, `TestTrustUpdateRules` | Done |
 | KR-2 | Recovery key changes trust only, never policy | SYNC 12.6, R-23 | `sameEnforceable` | `TestRecoveryKeyChangesTrustNeverPolicy`, `TestEnrollmentStoresRecoveryKeys` | Done |
+| HR-1 | Machine health report: counters and codes only, advisory | SYNC 16, R-24 | `BuildHealth`, `ReportHealth` | `TestHealthReport`, `TestHealthReflectsFailuresAndQueue`, `TestHealthRefusalDoesNotStopSync`, `TestHealthEdgeStates` | Done |

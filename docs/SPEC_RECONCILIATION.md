@@ -784,6 +784,13 @@ Owner direction (2026-12-18): on an installation enrolled in an organization, or
 6. **Recovery.** Only a recovery key can change recovery keys. A recovery key can sign only a bundle that changes trust and leaves the enforceable policy byte-identical (`recovery_scope_violation` otherwise). This lets an organization replace a compromised primary key without that key.
 7. **Atomicity.** Trust updates apply in the same transaction as bundle activation. A refused bundle changes nothing.
 8. **Still open.** Health and recovery status reports, and resource payload transfer.
+## R-24 Machine health reporting (Phase 10e)
+
+1. After heartbeat in each sync cycle, Core sends `POST /sync/v1/health` (§16). The report holds only counters and stable codes: Core version, OS and architecture, policy sequence and generation, last policy verification time, whether the policy is fresh, audit queue depth, sync failure count, last sync time, last local and remote error codes, and database readability. Prompts, conversations, secrets and other local activity are never included.
+2. Core reports `healthy`, `degraded` or `unhealthy` with a `reasons` list. `unhealthy` means the local database can't be read. `degraded` means no active policy (`no_policy_active`), a stale policy (`policy_stale`), failing syncs (`sync_failing`), or more than 1000 unacknowledged audit events (`audit_queue_deep`). `unknown` and `offline` are derived by the service from silence; Core never claims them.
+3. Health is advisory. A service that refuses it doesn't stop policy or audit flowing; the cycle result carries `HealthError` with the stable code.
+4. **Not implemented: `/sync/v1/recovery/status`.** The spec names the endpoint but defines no payload or trigger. Building one would mean inventing a protocol. It is recorded as an open question.
+5. **Not implemented: resource payload transfer.** The bundle declares `resource_payloads` (ID, digest, size), but the spec defines no endpoint to fetch them. Core enforces the declared digest against any delivered content (R-22) but has no way to fetch it yet. It is an open question.
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a

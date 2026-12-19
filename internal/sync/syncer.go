@@ -56,6 +56,10 @@ type Result struct {
 	AuditUploaded     int
 	AuditAckedThrough int64
 	SubscriptionState string
+	// HealthReported is true when the service accepted this cycle's health
+	// report; HealthError carries the stable code when it did not.
+	HealthReported bool
+	HealthError    string
 }
 
 func (s *Syncer) jitter() float64 {
@@ -174,6 +178,13 @@ func (s *Syncer) cycle(ctx context.Context, st *storage.SyncState, ps *storage.P
 		return err
 	}
 	setSub(hb.SubscriptionState)
+	// Health is advisory: a service that cannot take it must not stop policy
+	// and audit flowing, so a failure is reported, not returned.
+	if err := s.Client.ReportHealth(ctx, s.BuildHealth(ctx)); err != nil {
+		res.HealthError = string(errs.CodeOf(err))
+	} else {
+		res.HealthReported = true
+	}
 	return nil
 }
 
