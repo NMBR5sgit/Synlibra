@@ -10,7 +10,7 @@ See "Current Phase". Each phase: implement -> test -> fix -> regression (`go tes
 
 ## Current Phase
 
-Phase 12 (hardening) COMPLETE — 12a–12e plus batch 1 (health policy currency, vault-outage retry, v3→v5 upgrade test, doc corruption repair, doc refresh; a26e08c/852f42f/a3f18f3) and batch 2 (audit-chain concurrency test, INV-5 benchmarks in internal/evaluation + internal/rules; regression 272/0). CI (pre-existing workflow) will confirm platform builds + race on GitHub. Next: R-25 §6 removal/archival follow-up (separate focused work), then bundle storage/client restrictions + enforcement settings.
+Phase 12 (hardening) COMPLETE — 12a–12e plus batch 1 (health policy currency, vault-outage retry, v3→v5 upgrade test, doc corruption repair, doc refresh; a26e08c/852f42f/a3f18f3), batch 2 (audit-chain concurrency test, INV-5 benchmarks; 54cffa0) and batch 3 (CI bring-up: actions/checkout@v7 for the SHA-256 repo + TestPipeDACL LA-alias fix; 5de7458/0b6368d). CI is now GREEN on Windows, Linux (incl. race) and macOS — the first successful runs ever for this repo (checkout@v4 had failed every run since the SHA-256 conversion; actions/checkout#1843). Next: R-25 §6 removal/archival follow-up (separate focused work), then bundle storage/client restrictions + enforcement settings, then open product questions.
 
 ## Phases
 
@@ -31,15 +31,15 @@ Phase 12 (hardening) COMPLETE — 12a–12e plus batch 1 (health policy currency
 ### Phase 7: Matching + rule evaluation
 - **Status:** complete
 ### Phase 8: Complete Core API
-- **Status:** in_progress
+- **Status:** complete (retrieval, governance and maintenance API, blob GC; pushed)
 ### Phase 9: Agent integration common contract
-- **Status:** pending
+- **Status:** complete (agent registration, session binding, heartbeat; pushed 46cd015)
 ### Phase 10: Dashboard enrollment + policy sync (Core side + reference test server)
 - **Status:** complete
 ### Phase 11: Dashboard admin/compliance (separate repo: Synlibra-Compliance-Engine)
 - **Status:** pending (owner approved separate repo; local scaffold pushed e8efb6d)
 ### Phase 12: Hardening (restore, recovery state + /sync/v1/recovery/status, trust-change method, org vault R-25)
-- **Status:** complete (12a–12e: 23e0693, 536a135, 61c64d3, 1c25e08, 7eebc36; batch 1: a26e08c, 852f42f, a3f18f3; batch 2: audit concurrency + INV-5 benchmarks, this commit)
+- **Status:** complete (12a–12e: 23e0693, 536a135, 61c64d3, 1c25e08, 7eebc36; batch 1: a26e08c, 852f42f, a3f18f3; batch 2: audit concurrency + INV-5 benchmarks, 54cffa0; batch 3: CI green on win/linux/macos, 5de7458, 0b6368d)
 
 ## Decisions Made
 
