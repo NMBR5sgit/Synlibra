@@ -25,6 +25,145 @@
         }
       }
     },
+    "lexical": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "description": "Explicit lexical matching metadata (R-27, a port of the Standing Rules Database engine). At least one trigger term or phrase is required. Trigger terms normalize to one word; phrases keep stop words and negations. Core validates the rest (stop-word-only triggers, candidate canonical terms, contextual candidates needing context).",
+      "properties": {
+        "trigger_terms": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "trigger_phrases": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "context_domains": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "applicability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "all_of": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "any_of": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "unless": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            }
+          }
+        },
+        "context": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "domains": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "applicability_terms": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "required_terms": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            }
+          }
+        },
+        "equivalence_candidates": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "term",
+              "canonical_term",
+              "relationship"
+            ],
+            "properties": {
+              "term": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "canonical_term": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "relationship": {
+                "enum": [
+                  "direct_equivalent",
+                  "contextual_equivalent",
+                  "related_not_equivalent"
+                ]
+              },
+              "context": {
+                "type": "string",
+                "maxLength": 256
+              }
+            }
+          }
+        }
+      }
+    },
     "retrieval": {
       "type": "object",
       "additionalProperties": false,
@@ -59,7 +198,18 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
-          }
+          },
+          "description": "Plain trigger strings: one term is a trigger term, several words a trigger phrase (adjacent, same clause, negation-aware). Matched by the lexical engine (R-27)."
+        },
+        "lexical": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/lexical"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "unknown_context": {
           "enum": [

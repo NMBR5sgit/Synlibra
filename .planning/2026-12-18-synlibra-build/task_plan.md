@@ -55,3 +55,5 @@ Phase 12 (hardening) COMPLETE — 12a–12e plus batch 1 (health policy currency
 
 | Error | Attempt | Resolution |
 |-------|---------|------------|
+
+- [ ] REMINDER (owner request 2026-12-19): kill switch has two halves. Core half (bundle lockdown field + enforcement + tests) is built here; the dashboard Kill Switch control, its signed-bundle writer, audit entry and end-to-end test belong in the PRIVATE repo NMBR5sgit/Synlibra-Compliance-Engine and must still be done by me. Do not report the kill switch complete until both halves exist.

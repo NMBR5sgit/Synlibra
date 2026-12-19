@@ -128,7 +128,18 @@ atomic, integrity healthy after reopen).
    bundle (needs a package→resource registry; TRACEABILITY PK-2).
 2. Bundle storage/client restrictions and enforcement settings (stored, not
    enforced).
-3. Open product questions below, before release.
+3. R-27 follow-ups (owner: rules behave like the Standing Rules Database):
+   withdrawn org rules are deprecated (item 4, with R-25 6), expiry turns org
+   rules off (item 5), and the kill switch (item 3).
+4. **REMINDER - kill switch, the Compliance Engine half.** Core will only get
+   the lockdown field in the signed bundle, its enforcement (evaluation returns
+   only the lockdown rule, local writes frozen until a bundle lifts it) and its
+   tests. The other half is in the PRIVATE repo
+   NMBR5sgit/Synlibra-Compliance-Engine (R-12: never put it here): a dashboard
+   Kill Switch control per organization, the signed-bundle field it writes, an
+   audit entry for who engaged or lifted it, and an end-to-end test against
+   Core. Do not mark the kill switch done until that repo's half is built.
+5. Open product questions below, before release.
 
 ## Open product questions (needed before release, not before implementation)
 

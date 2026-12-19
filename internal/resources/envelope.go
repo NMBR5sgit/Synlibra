@@ -1,11 +1,14 @@
 package resources
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
 
 	"github.com/NMBR5sgit/Synlibra/internal/canonjson"
+	"github.com/NMBR5sgit/Synlibra/internal/lexmatch"
 	"github.com/NMBR5sgit/Synlibra/internal/rules"
 	"github.com/NMBR5sgit/Synlibra/internal/semver"
 )
@@ -423,6 +426,9 @@ type Profile struct {
 	Priority      int      `json:"priority"`
 	Matching      any      `json:"matching"`
 	Triggers      []string `json:"triggers"`
+	// Lexical is the explicit text-matching metadata of the Standing Rules
+	// Database engine (R-27). Triggers feed the same engine.
+	Lexical *lexmatch.Spec `json:"lexical,omitempty"`
 	// Evaluation declarations (MATCH §6.4, §10.3, R-17). UnknownContext is
 	// the conservative behavior when the matching condition is unknown;
 	// empty means none is declared. Conflict declarations are Core-local
@@ -550,6 +556,22 @@ func buildProfile(d *Document, retrieval any, trust string) (Profile, []Warning,
 		}
 		pr.Triggers = ts
 	}
+	if l, ok := m["lexical"]; ok && l != nil {
+		b, err := json.Marshal(l)
+		if err != nil {
+			return pr, nil, bad(rp+".lexical", "must be a lexical matching object")
+		}
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.DisallowUnknownFields()
+		var sp lexmatch.Spec
+		if err := dec.Decode(&sp); err != nil {
+			return pr, nil, bad(rp+".lexical", "is not a valid lexical matching object")
+		}
+		if err := sp.Validate(); err != nil {
+			return pr, nil, bad(rp+".lexical", "%s", err.Error())
+		}
+		pr.Lexical = &sp
+	}
 	pr.EffectiveTier = EffectiveTierFor(pr.Tier, trust)
 	var warns []Warning
 	if pr.EffectiveTier != pr.Tier {
@@ -573,7 +595,12 @@ func EffectiveTierFor(declared int, trust string) int {
 // description, tags and triggers (R-05).
 func Terms(d *Document, p Profile) []string {
 	texts := append([]string{d.Name, d.Description}, d.Tags...)
-	return rules.Terms(append(texts, p.Triggers...)...)
+	texts = append(texts, p.Triggers...)
+	if p.Lexical != nil {
+		texts = append(texts, p.Lexical.TriggerTerms...)
+		texts = append(texts, p.Lexical.TriggerPhrases...)
+	}
+	return rules.Terms(texts...)
 }
 
 // sortedTypes returns the registered type identifiers.

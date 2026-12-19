@@ -1,12 +1,14 @@
 package resources
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 
 	"github.com/NMBR5sgit/Synlibra/internal/canonjson"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
 const ruleExpr = `{"language":"synlibra.match","version":"1.0.0","expression":{"operator":"always"}}`
@@ -238,6 +240,52 @@ func TestProfileRules(t *testing.T) {
 	if got := Terms(fact, Profile{Triggers: []string{"Release Policies"}}); strings.Join(got, ",") != "f,concise,description,example,release,policy" {
 		t.Fatalf("terms: %v", got)
 	}
+}
+
+// TestLexicalProfile: the lexical retrieval field is validated strictly, kept
+// in the profile, indexed for search and survives a package update (R-27).
+func TestLexicalProfile(t *testing.T) {
+	v := NewValidator(nil)
+	fact, _ := v.Parse(tree(t, docText("fact", "F", sample("fact"), `[]`, `[]`)))
+	good := `{"lexical":{"trigger_terms":["deploy"],"trigger_phrases":["release train"],
+		"applicability":{"unless":["hotfix"]},
+		"equivalence_candidates":[{"term":"ship","canonical_term":"deploy","relationship":"direct_equivalent"}]}}`
+	p, _, err := BuildProfile(fact, tree(t, good), "locally_trusted")
+	if err != nil || p.Lexical == nil || len(p.Lexical.TriggerTerms) != 1 || p.Lexical.Applicability.Unless[0] != "hotfix" {
+		t.Fatalf("lexical profile: %+v %v", p, err)
+	}
+	for _, bad := range []string{
+		`{"lexical":{}}`,
+		`{"lexical":{"trigger_terms":["the"]}}`,
+		`{"lexical":{"trigger_terms":["two words"]}}`,
+		`{"lexical":{"trigger_terms":["deploy"],"color":"red"}}`,
+		`{"lexical":{"trigger_terms":["deploy"],"equivalence_candidates":[{"term":"x","canonical_term":"other","relationship":"direct_equivalent"}]}}`,
+		`{"lexical":"deploy"}`,
+	} {
+		if _, _, err := BuildProfile(fact, tree(t, bad), "locally_trusted"); err == nil {
+			t.Errorf("lexical %s should be rejected", bad)
+		}
+	}
+	if got := strings.Join(Terms(fact, p), ","); !strings.Contains(got, "deploy") || !strings.Contains(got, "release") || !strings.Contains(got, "train") {
+		t.Fatalf("lexical terms not indexed: %s", got)
+	}
+	kept, err := keptRetrieval(&storage.Revision{RetrievalJSON: mustJSON(t, p)}, fact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _, err := BuildProfile(fact, kept, "locally_trusted")
+	if err != nil || again.Lexical == nil || len(again.Lexical.EquivalenceCandidates) != 1 || again.Lexical.TriggerPhrases[0] != "release train" {
+		t.Fatalf("lexical lost on package update: %+v %v", again, err)
+	}
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 func TestTransitionTable(t *testing.T) {

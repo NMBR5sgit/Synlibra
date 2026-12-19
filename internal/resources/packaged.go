@@ -346,6 +346,16 @@ func keptRetrieval(prev *storage.Revision, d *Document) (any, error) {
 		trig[i] = t
 	}
 	m := map[string]any{"triggers": trig}
+	if p.Lexical != nil {
+		b, _ := json.Marshal(p.Lexical)
+		var lx any
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.UseNumber()
+		if err := dec.Decode(&lx); err != nil {
+			return nil, errs.Wrap(errs.SystemInternal, "", err)
+		}
+		m["lexical"] = lx
+	}
 	if p.ConflictGroup != "" {
 		m["conflict_group"] = p.ConflictGroup
 	}

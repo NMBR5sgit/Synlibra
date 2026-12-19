@@ -72,7 +72,7 @@ var Shapes = map[string]Shape{
 	"configuration":                {Required: []string{"configuration"}},
 	"configuration.configuration":  {Required: []string{"configuration_id", "schema", "values"}},
 	// Core-local retrieval profile (R-10), not part of the portable envelope.
-	"retrieval": {Optional: []string{"tier", "priority", "matching", "triggers", "unknown_context", "conflict_group", "conflicts_with", "supersedes"}},
+	"retrieval": {Optional: []string{"tier", "priority", "matching", "triggers", "lexical", "unknown_context", "conflict_group", "conflicts_with", "supersedes"}},
 }
 
 // validationError is a content validation failure at a JSON path. It becomes

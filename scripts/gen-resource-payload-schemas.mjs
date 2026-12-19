@@ -155,13 +155,51 @@ const retrieval = {
   description: "Core-local retrieval profile (R-10, R-15); not part of the portable envelope. For standing_rule resources only triggers and the conflict declarations are accepted. A declared Tier 1 requires trust locally_trusted or higher; otherwise the effective tier is 2.",
   $defs: {
     match: matchDoc,
+    lexical: {
+      type: "object", additionalProperties: false, required: [],
+      description: "Explicit lexical matching metadata (R-27, a port of the Standing Rules Database engine). At least one trigger term or phrase is required. Trigger terms normalize to one word; phrases keep stop words and negations. Core validates the rest (stop-word-only triggers, candidate canonical terms, contextual candidates needing context).",
+      properties: {
+        trigger_terms: { type: "array", maxItems: 64, items: text(1, 256) },
+        trigger_phrases: { type: "array", maxItems: 64, items: text(1, 256) },
+        context_domains: { type: "array", maxItems: 64, items: text(1, 256) },
+        applicability: {
+          type: "object", additionalProperties: false, required: [],
+          properties: {
+            all_of: { type: "array", maxItems: 64, items: text(1, 256) },
+            any_of: { type: "array", maxItems: 64, items: text(1, 256) },
+            unless: { type: "array", maxItems: 64, items: text(1, 256) },
+          },
+        },
+        context: {
+          type: "object", additionalProperties: false, required: [],
+          properties: {
+            domains: { type: "array", maxItems: 64, items: text(1, 256) },
+            applicability_terms: { type: "array", maxItems: 64, items: text(1, 256) },
+            required_terms: { type: "array", maxItems: 64, items: text(1, 256) },
+          },
+        },
+        equivalence_candidates: {
+          type: "array", maxItems: 64,
+          items: {
+            type: "object", additionalProperties: false, required: ["term", "canonical_term", "relationship"],
+            properties: {
+              term: text(1, 256),
+              canonical_term: text(1, 256),
+              relationship: { enum: ["direct_equivalent", "contextual_equivalent", "related_not_equivalent"] },
+              context: { type: "string", maxLength: 256 },
+            },
+          },
+        },
+      },
+    },
     retrieval: {
       type: "object", additionalProperties: false, required: [],
       properties: {
         tier: { enum: [1, 2] },
         priority: { type: "integer", minimum: 0, maximum: 1000 },
         matching: { oneOf: [ref("match"), { type: "null" }] },
-        triggers: { type: "array", maxItems: 64, uniqueItems: true, items: text(1, 256) },
+        triggers: { type: "array", maxItems: 64, uniqueItems: true, items: text(1, 256), description: "Plain trigger strings: one term is a trigger term, several words a trigger phrase (adjacent, same clause, negation-aware). Matched by the lexical engine (R-27)." },
+        lexical: { oneOf: [ref("lexical"), { type: "null" }] },
         unknown_context: { enum: ["apply", "exclude", "require_clarification", "fail"], description: "Behavior when the matching condition is unknown (MATCH 6.4). Not accepted for standing_rule (derived from payload.rule.behavior). exclude is invalid at Tier 1." },
         conflict_group: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$", description: "Selected resources sharing a conflict group conflict (MATCH 10.3, R-17)." },
         conflicts_with: { type: "array", maxItems: 64, uniqueItems: true, items: { type: "string", minLength: 36, maxLength: 36 }, description: "Resource IDs this resource explicitly conflicts with." },

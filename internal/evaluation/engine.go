@@ -14,6 +14,7 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/clock"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/lexmatch"
 	"github.com/NMBR5sgit/Synlibra/internal/resources"
 	"github.com/NMBR5sgit/Synlibra/internal/rules"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
@@ -515,10 +516,7 @@ func (e *Engine) selectConditional(ctx context.Context, q storage.Q, c resources
 	for _, t := range req.ResourceTypes {
 		types[t] = true
 	}
-	queryTerms := map[string]bool{}
-	for _, t := range rules.Terms(req.Query) {
-		queryTerms[t] = true
-	}
+	lexQuery := lexmatch.NewQuery(req.Query)
 	for _, id := range explicit {
 		sel.explicit[id] = true
 		k := sel.byID[id]
@@ -569,7 +567,7 @@ func (e *Engine) selectConditional(ctx context.Context, q storage.Q, c resources
 			default:
 				continue
 			}
-		} else if triggered(k.prof.Triggers, queryTerms) {
+		} else if triggered(lexQuery, k) {
 			reason = ReasonTrigger
 		} else {
 			continue
@@ -587,23 +585,16 @@ func (e *Engine) selectConditional(ctx context.Context, q storage.Q, c resources
 	sortConditional(sel.conditional, explicit)
 }
 
-// triggered: a trigger phrase matches when all of its terms occur in the
-// query (R-05: whole normalized terms, no prefixes or similarity).
-func triggered(triggers []string, query map[string]bool) bool {
-	if len(query) == 0 {
+// triggered applies the lexical engine (R-27, the Standing Rules Database
+// matcher): normalized terms and phrases, negation-aware, with only configured
+// equivalences; never prefixes or similarity. A resource with no triggers and
+// no lexical metadata is never selected by query text.
+func triggered(q *lexmatch.Query, k *cand) bool {
+	spec := lexmatch.Merge(k.prof.Lexical, k.prof.Triggers)
+	if spec == nil {
 		return false
 	}
-	for _, t := range triggers {
-		ts := rules.Terms(t)
-		all := len(ts) > 0
-		for _, x := range ts {
-			all = all && query[x]
-		}
-		if all {
-			return true
-		}
-	}
-	return false
+	return len(q.Match(spec, strings.Join(k.doc.Tags, " "))) > 0
 }
 
 // sortConditional applies the documented deterministic order (MATCH §9.2):

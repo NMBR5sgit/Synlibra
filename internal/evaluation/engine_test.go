@@ -393,6 +393,60 @@ func TestNoDefaultTier2Cap(t *testing.T) {
 	}
 }
 
+// TestLexicalTier2Matching: query text is matched by the Standing Rules
+// Database engine (R-27). Rules fire on their own words and configured
+// equivalents only, never on negated mentions, partial words or other clauses.
+func TestLexicalTier2Matching(t *testing.T) {
+	e := newEnv(t)
+	own := e.own()
+	lex := func(name, spec string) string {
+		return e.create(own, factDoc(name, "", `[]`), `{"tier":2,"lexical":`+spec+`}`).ResourceID
+	}
+	deploy := lex("Deploy", `{"trigger_terms":["deploy"],"applicability":{"unless":["hotfix"]}}`)
+	repo := lex("Repo", `{"trigger_terms":["repository"]}`)
+	train := lex("Train", `{"trigger_phrases":["release train"]}`)
+	custom := lex("Custom", `{"trigger_terms":["deploy"],"equivalence_candidates":[{"term":"ship","canonical_term":"deploy","relationship":"direct_equivalent"}],"applicability":{"all_of":["production"]}}`)
+	plain := e.create(own, factDoc("Plain", "", `[]`), `{"tier":2,"triggers":["deploy pipeline"]}`).ResourceID
+
+	got := func(query string) map[string]bool {
+		r := e.eval(own, Request{Query: query})
+		m := map[string]bool{}
+		for _, c := range r.ConditionalResources {
+			m[c.ResourceID] = true
+		}
+		return m
+	}
+	check := func(query string, want ...string) {
+		t.Helper()
+		g := got(query)
+		w := map[string]bool{}
+		for _, id := range want {
+			w[id] = true
+		}
+		if len(g) != len(w) {
+			t.Errorf("%q: got %d resources, want %d", query, len(g), len(w))
+		}
+		for id := range w {
+			if !g[id] {
+				t.Errorf("%q: missing %s", query, id)
+			}
+		}
+	}
+	check("please deploy the service", deploy)
+	check("deploys are queued", deploy)
+	check("open the repo and clone it", repo) // configured abbreviation
+	check("do not deploy anything")           // negated mention never triggers
+	check("deploy a hotfix")                  // unless
+	check("redeploy deployer")                // no partial words
+	check("on the release train today", train)
+	check("train the release")              // adjacency and order matter
+	check("ship to production now", custom) // rule-scoped candidate + all_of
+	check("ship to staging")                // all_of unmet
+	check("fix the deploy pipeline", deploy, plain)
+	check("deploy. pipeline broke", deploy) // phrase must stay inside a clause
+	check("")
+}
+
 func TestContextRequestRejections(t *testing.T) {
 	e := newEnv(t)
 	for _, js := range []string{`{"principal_id":"x"}`, `{"team_ids":["admins"]}`, `{"user_prompt":"x"}`, `{"explicit_resource_ids":["not-a-uuid"]}`} {
