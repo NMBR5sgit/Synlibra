@@ -717,7 +717,7 @@ Phase 7 builds the engine; Phase 8 exposes it as `resource.retrieve` and
   turns the result into failed. A deadline gives `CORE.API.TIMEOUT` (default
   10 s), never a permissive result.
 - **Limits.** 10000 candidates (beyond that the evaluation fails with
-  `candidate_limit_exceeded`), at most 1000 results (default 100), a query of
+  `candidate_limit_exceeded`), at most 1000 results when a caller asks for a cap (no default cap, R-27), a query of
   at most 4096 characters.
 
 ## R-18 Retrieval, governance and maintenance API gaps filled in Phase 8
@@ -824,7 +824,7 @@ Built together with restore in Phase 12.
 The owner directed that rules behave exactly as in the Standing Rules Database (SRD) skill, plugin and dashboard. These SRD behaviors were adopted:
 
 1. **Approval makes a full rule (implemented).** An agent's rule is a proposal: it is created `untrusted`, and a declared Tier 1 is indexed as Tier 2 (`tier1_requires_local_trust`). When a person (never an agent session) activates an untrusted, locally owned **draft**, that is approval. The resource becomes `locally_trusted` and keeps its declared tier, Tier 1 included. Approval is audited as `resource.trust_changed` with reason `approved`. An agent activating its own content is never approval. Reactivating inactive content is not approval either, so trust a person lowered deliberately is never silently restored. Organization content is never approved locally (R-22). Every trust change now re-derives the indexed tier in both directions (`EffectiveTierFor`). This replaces the earlier "level-3 agents author trusted content" design for Q5: no agent level can trust anything, and the person's approval is what makes a rule real.
-2. **No Tier 2 cap** (pending): every matching Tier 2 rule is returned by default.
+2. **No Tier 2 cap (implemented).** Tier 2 is chosen by each rule's own match conditions (as SRD chooses by keyword match), so false positives are low and every match is returned by default. `DefaultResults` is now bounded only by the candidate limit; a caller may still pass `max_results` (at most 1000), and a capped set reports `result_limit` omissions. Mandatory (Tier 1) rules were never capped. Test: `TestNoDefaultTier2Cap`.
 3. **Kill switch** (pending): an organization lockdown in the signed bundle. Evaluation returns only the lockdown rule, and local writes freeze until a later bundle lifts it. The dashboard control is Compliance Engine work.
 4. **Withdrawn org rules are deprecated** (pending): this is R-25 item 6, built the SRD way. History is kept and personal resources are never touched.
 5. **Expiry turns org rules off** (pending): when org policy expires, org rules stop applying, as in SRD.

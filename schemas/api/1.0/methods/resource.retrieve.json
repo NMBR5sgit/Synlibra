@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.synlibra.invalid/api/1.0/methods/resource.retrieve.json",
   "title": "resource.retrieve",
-  "description": "Core API spec 8.3, R-17. Evaluates the caller's whole context in one snapshot: every applicable Tier 1 rule (never truncated, never filtered), then Tier 2 resources in deterministic order within the byte budget (limits.maximum_content_bytes of canonical JSON, default none) and result limit (limits.maximum_results 1-1000, default 100). Requires resource.list on the caller's user scope; each resource is filtered by resource.read. status complete_with_warnings only for optional omissions; incomplete when mandatory content cannot be delivered; blocked on unresolved conflict or acknowledgment requirement. Statuses other than complete are audited. include_content defaults to true.",
+  "description": "Core API spec 8.3, R-17. Evaluates the caller's whole context in one snapshot: every applicable Tier 1 rule (never truncated, never filtered), then Tier 2 resources in deterministic order within the byte budget (limits.maximum_content_bytes of canonical JSON, default none) and result limit (limits.maximum_results 1-1000, default none: every matching Tier 2 resource is returned). Requires resource.list on the caller's user scope; each resource is filtered by resource.read. status complete_with_warnings only for optional omissions; incomplete when mandatory content cannot be delivered; blocked on unresolved conflict or acknowledgment requirement. Statuses other than complete are audited. include_content defaults to true.",
   "$defs": {
     "uuid": {
       "type": "string",

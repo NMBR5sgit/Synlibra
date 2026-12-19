@@ -369,6 +369,30 @@ func TestTier2SelectionAndOrder(t *testing.T) {
 	}
 }
 
+// TestNoDefaultTier2Cap: Tier 2 is chosen by each rule's own match conditions,
+// so by default every match is returned (R-27); only an explicit max_results
+// caps the set. Non-matching rules never appear.
+func TestNoDefaultTier2Cap(t *testing.T) {
+	e := newEnv(t)
+	own := e.own()
+	const n = 130
+	ret := func(lang string) string {
+		return `{"tier":2,"priority":10,"matching":` + match(cond("language", "equals", `"`+lang+`"`)) + `}`
+	}
+	for i := 0; i < n; i++ {
+		e.create(own, factDoc("Go "+itoa(i), "", `[]`), ret("go"))
+	}
+	miss := e.create(own, factDoc("Rust", "", `[]`), ret("rust"))
+	r := e.eval(own, Request{Context: reqCtx(t, `{"language":"go"}`)})
+	if len(r.ConditionalResources) != n || omission(r, miss.ResourceID) != "" || r.Status != rules.StatusComplete {
+		t.Fatalf("default delivered %d of %d (%s)", len(r.ConditionalResources), n, r.Status)
+	}
+	r = e.eval(own, Request{Context: reqCtx(t, `{"language":"go"}`), MaxResults: 100})
+	if len(r.ConditionalResources) != 100 {
+		t.Fatalf("explicit cap ignored: %d", len(r.ConditionalResources))
+	}
+}
+
 func TestContextRequestRejections(t *testing.T) {
 	e := newEnv(t)
 	for _, js := range []string{`{"principal_id":"x"}`, `{"team_ids":["admins"]}`, `{"user_prompt":"x"}`, `{"explicit_resource_ids":["not-a-uuid"]}`} {

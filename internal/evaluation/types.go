@@ -32,10 +32,14 @@ type Limits struct {
 
 // DefaultLimits are the implementation-defined bounds (R-17).
 var DefaultLimits = Limits{
-	MaxCandidates:      10000,
-	MaxMandatory:       1000,
-	MaxResults:         1000,
-	DefaultResults:     100,
+	MaxCandidates: 10000,
+	MaxMandatory:  1000,
+	MaxResults:    1000,
+	// No default cap (R-27, Standing Rules Database parity): Tier 2 is chosen by
+	// each rule's own match conditions, so every match is returned. The default
+	// is bounded only by MaxCandidates; a caller may still ask for a smaller
+	// max_results (at most MaxResults).
+	DefaultResults:     10000,
 	MaxDependencyNodes: 1000,
 	MaxDependencyDepth: 32,
 	MaxQueryLength:     4096,
