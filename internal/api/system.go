@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/NMBR5sgit/Synlibra/internal/api/protocol"
+	"github.com/NMBR5sgit/Synlibra/internal/clock"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
@@ -155,10 +156,34 @@ func (s *Server) health(ctx context.Context, _ *Session, req *protocol.Request) 
 	}
 	res.Database = map[string]any{"status": dbState, "schema_version": v}
 	res.BlobStore = map[string]any{"status": blobState}
-	// Organizational policy lands in Phase 6; until then no policy is
-	// configured and health says so explicitly instead of claiming "active".
-	res.Policy = map[string]any{"status": "not_configured", "last_verified_at": nil}
+	// Health must distinguish policy currency (API §7.1), so the policy
+	// section is derived from stored state instead of being hardcoded.
+	res.Policy = s.policyHealth(ctx)
 	return res, nil
+}
+
+// policyHealth derives the policy section of system.health from local state.
+// It reports only what the machine can prove: an unenrolled machine has no
+// policy configured; an enrolled machine with a current freshness deadline is
+// active; one past its deadline is stale; a terminated subscription means the
+// policy no longer applies (expired). An unreadable database leaves the
+// section not_configured; the database check already reports unhealthy.
+func (s *Server) policyHealth(ctx context.Context) map[string]any {
+	q := s.deps.DB.Read()
+	ps, err := q.GetPolicyState(ctx)
+	if err != nil || ps == nil || ps.OrganizationID == nil {
+		return map[string]any{"status": "not_configured", "last_verified_at": nil}
+	}
+	status := "active"
+	if ps.FreshnessDeadline == nil {
+		status = "stale"
+	} else if d, perr := clock.ParseStrict(*ps.FreshnessDeadline); perr != nil || !s.deps.DB.Clock().Now().Before(d) {
+		status = "stale"
+	}
+	if ss, serr := q.GetSyncState(ctx); serr == nil && ss.SubscriptionState == "terminated" {
+		status = "expired"
+	}
+	return map[string]any{"status": status, "last_verified_at": ps.LastVerifiedAt}
 }
 
 // CapabilitiesResult is the system.capabilities data object (§7.2).

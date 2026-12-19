@@ -331,6 +331,71 @@ func TestHealthAndCapabilities(t *testing.T) {
 	}
 }
 
+// TestHealthPolicyStates proves system.health distinguishes policy currency
+// (API §7.1): an enrolled machine with a fresh policy reports active, one past
+// its freshness deadline reports stale, and a terminated subscription reports
+// expired. The unenrolled not_configured case is TestHealthAndCapabilities.
+func TestHealthPolicyStates(t *testing.T) {
+	f := newFixture(t, DefaultLimits(), true, nil)
+	c := f.client(t, true)
+	ctx := context.Background()
+	tenant := ids.New()
+	bundleID := ids.New()
+	future := "2099-01-01T00:00:00.000Z"
+	verified := "2026-12-18T00:00:00.000Z"
+	if err := f.db.WithTx(ctx, func(tx *storage.Tx) error {
+		if err := tx.InsertPolicyBundle(ctx, &storage.PolicyBundle{ID: bundleID, OrganizationID: tenant, Sequence: 1,
+			SchemaVersion: "1.0", IssuedAt: verified, ReceivedAt: verified, VerifiedAt: &verified, SigningKeyID: "org-key-1",
+			ManifestJSON: `{"policy_bundle_id":"` + bundleID + `"}`, Signature: []byte("sig"), BundleHash: strings.Repeat("a", 64), Status: "active"}); err != nil {
+			return err
+		}
+		return tx.PutPolicyState(ctx, &storage.PolicyState{OrganizationID: &tenant, ActiveBundleID: &bundleID, ActiveSequence: 1,
+			LastVerifiedAt: &verified, FreshnessDeadline: &future})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	health := func() map[string]any {
+		t.Helper()
+		var h HealthResult
+		if err := c.Call(ctxT(t), "system.health", nil, map[string]any{}, &h); err != nil {
+			t.Fatal(err)
+		}
+		return h.Policy
+	}
+	if p := health(); p["status"] != "active" || p["last_verified_at"] != verified {
+		t.Fatalf("fresh policy: %+v", p)
+	}
+	// Past the freshness deadline: stale.
+	past := "2020-01-01T00:00:00.000Z"
+	if err := f.db.WithTx(ctx, func(tx *storage.Tx) error {
+		st, err := tx.Q.GetPolicyState(ctx)
+		if err != nil {
+			return err
+		}
+		st.FreshnessDeadline = &past
+		return tx.PutPolicyState(ctx, st)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if p := health(); p["status"] != "stale" {
+		t.Fatalf("stale policy: %+v", p)
+	}
+	// Subscription terminated: the policy no longer applies.
+	if err := f.db.WithTx(ctx, func(tx *storage.Tx) error {
+		ss, err := tx.Q.GetSyncState(ctx)
+		if err != nil {
+			return err
+		}
+		ss.SubscriptionState = "terminated"
+		return tx.PutSyncState(ctx, ss)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if p := health(); p["status"] != "expired" {
+		t.Fatalf("expired policy: %+v", p)
+	}
+}
+
 func TestRecoveryRequiredBlocksNonSystemMethods(t *testing.T) {
 	f := newFixture(t, DefaultLimits(), true, func(s *Server) {
 		s.Register(&Method{Public: true, Name: "test.echo", Feature: "test.echo", Fn: func(context.Context, *Session, *protocol.Request) (any, error) {
