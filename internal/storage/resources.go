@@ -143,6 +143,13 @@ func (t *Tx) SetTrustLevel(ctx context.Context, resourceID, trust, by string) er
 	return classify(err, "trust level cannot be updated")
 }
 
+// SetIndexTier updates the derived index tier of a resource. The tier depends
+// on the trust level, so a trust change must re-derive it.
+func (t *Tx) SetIndexTier(ctx context.Context, resourceID string, tier int) error {
+	_, err := t.tx.ExecContext(ctx, "UPDATE resource_index SET tier = ? WHERE resource_id = ?", tier, resourceID)
+	return classify(err, "retrieval index cannot be updated")
+}
+
 // GetResource returns a resource or nil.
 func (q Q) GetResource(ctx context.Context, id string) (*Resource, error) {
 	r, err := scanResource(q.q.QueryRowContext(ctx, "SELECT "+resourceCols+" FROM resources WHERE id = ?", id))

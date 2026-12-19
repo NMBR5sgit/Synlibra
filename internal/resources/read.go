@@ -88,7 +88,7 @@ func summarize(res *storage.Resource, rev *storage.Revision) (Summary, map[strin
 	_ = json.Unmarshal([]byte(rev.RetrievalJSON), &prof)
 	s := Summary{ID: res.ID, Type: res.Type, RevisionID: rev.ID, RevisionSequence: rev.Sequence, Version: rev.ResourceVersion,
 		Scope: res.Scope, TrustLevel: res.TrustLevel, LifecycleState: res.LifecycleState, OwnerPrincipalID: res.OwnerPrincipalID,
-		Tags: []string{}, Tier: prof.EffectiveTier, Priority: prof.Priority, UpdatedAt: res.UpdatedAt}
+		Tags: []string{}, Tier: EffectiveTierFor(prof.Tier, res.TrustLevel), Priority: prof.Priority, UpdatedAt: res.UpdatedAt}
 	s.Name, _ = meta["name"].(string)
 	if tags, ok := meta["tags"].([]any); ok {
 		for _, x := range tags {

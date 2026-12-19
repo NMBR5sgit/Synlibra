@@ -550,13 +550,23 @@ func buildProfile(d *Document, retrieval any, trust string) (Profile, []Warning,
 		}
 		pr.Triggers = ts
 	}
-	pr.EffectiveTier = pr.Tier
+	pr.EffectiveTier = EffectiveTierFor(pr.Tier, trust)
 	var warns []Warning
-	if pr.Tier == 1 && trustRank[trust] < trustRank["locally_trusted"] {
-		pr.EffectiveTier = 2
+	if pr.EffectiveTier != pr.Tier {
 		warns = append(warns, Warning{Code: "tier1_requires_local_trust", Path: "$.retrieval.tier"})
 	}
 	return pr, warns, nil
+}
+
+// EffectiveTierFor is the single rule deriving the tier a resource is indexed
+// at: a declared Tier 1 needs trust level locally_trusted or higher, otherwise
+// it is indexed as Tier 2. Content can never self-elevate (R-10); trust is
+// raised only by a person (approval or resource.trust_change, R-27).
+func EffectiveTierFor(declared int, trust string) int {
+	if declared == 1 && trustRank[trust] < trustRank["locally_trusted"] {
+		return 2
+	}
+	return declared
 }
 
 // Terms returns the search terms indexed for a document and profile: name,

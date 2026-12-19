@@ -535,7 +535,12 @@ func (s *Service) TrustChange(ctx context.Context, tx *storage.Tx, c Caller, in 
 	if in.NewTrust == res.TrustLevel {
 		return nil, errs.New(errs.ResourceInvalidState, "the resource already has this trust level.")
 	}
-	if err := tx.SetTrustLevel(ctx, res.ID, in.NewTrust, c.Subject.PrincipalID); err != nil {
+	rev, err := tx.GetRevision(ctx, *res.CurrentRevisionID)
+	if err != nil {
+		return nil, err
+	}
+	tier, err := s.setTrust(ctx, tx, c, res, rev, in.NewTrust)
+	if err != nil {
 		return nil, err
 	}
 	seq, err := s.change(ctx, tx, c, res.ID, "updated")
@@ -544,19 +549,30 @@ func (s *Service) TrustChange(ctx context.Context, tx *storage.Tx, c Caller, in 
 	}
 	if err := s.audit(ctx, tx, c, EventTrustChanged, res.ID, map[string]any{
 		"previous_trust_level": res.TrustLevel, "new_trust_level": in.NewTrust,
-		"reason": in.Reason, "revision_id": res.CurrentRevisionID}); err != nil {
+		"reason": in.Reason, "revision_id": res.CurrentRevisionID, "effective_tier": int64(tier)}); err != nil {
 		return nil, err
 	}
-	// Re-read the current revision to get the stored profile for the effective tier.
-	rev, err := tx.GetRevision(ctx, *res.CurrentRevisionID)
-	if err != nil {
-		return nil, err
-	}
-	var prof Profile
-	_ = json.Unmarshal([]byte(rev.RetrievalJSON), &prof)
 	return &MutationResult{ResourceID: res.ID, RevisionID: *res.CurrentRevisionID, RevisionSequence: rev.Sequence,
-		LifecycleState: res.LifecycleState, TrustLevel: in.NewTrust, EffectiveTier: prof.EffectiveTier,
+		LifecycleState: res.LifecycleState, TrustLevel: in.NewTrust, EffectiveTier: tier,
 		ChangeSequence: seq, Warnings: []Warning{}}, nil
+}
+
+// setTrust stores a new trust level and re-derives the indexed tier from the
+// revision's declared tier, so raising trust makes a declared Tier 1 effective
+// and lowering it demotes the resource again (EffectiveTierFor).
+func (s *Service) setTrust(ctx context.Context, tx *storage.Tx, c Caller, res *storage.Resource, rev *storage.Revision, trust string) (int, error) {
+	var prof Profile
+	if err := json.Unmarshal([]byte(rev.RetrievalJSON), &prof); err != nil {
+		return 0, errs.Wrap(errs.DBIntegrityFailure, "retrieval profile is corrupt", err)
+	}
+	if err := tx.SetTrustLevel(ctx, res.ID, trust, c.Subject.PrincipalID); err != nil {
+		return 0, err
+	}
+	tier := EffectiveTierFor(prof.Tier, trust)
+	if err := tx.SetIndexTier(ctx, res.ID, tier); err != nil {
+		return 0, err
+	}
+	return tier, nil
 }
 
 // SetStateInput are resource.set_state parameters.
@@ -659,8 +675,34 @@ func (s *Service) SetState(ctx context.Context, tx *storage.Tx, c Caller, in Set
 		"permission": perm, "revision_id": rev.ID, "reason": in.Reason}); err != nil {
 		return nil, err
 	}
+	trust, tier := res.TrustLevel, EffectiveTierFor(prof.Tier, res.TrustLevel)
+	if in.NewState == "active" && approves(c, res) {
+		// Approval (R-27, Standing Rules Database parity): a person activating
+		// untrusted local content vouches for it, so it becomes a full rule at
+		// its declared tier. An agent activating content is never approval.
+		if tier, err = s.setTrust(ctx, tx, c, res, rev, "locally_trusted"); err != nil {
+			return nil, err
+		}
+		trust = "locally_trusted"
+		if err := s.audit(ctx, tx, c, EventTrustChanged, res.ID, map[string]any{
+			"previous_trust_level": res.TrustLevel, "new_trust_level": trust,
+			"reason": "approved", "revision_id": rev.ID, "effective_tier": int64(tier)}); err != nil {
+			return nil, err
+		}
+	}
 	return &MutationResult{ResourceID: res.ID, RevisionID: rev.ID, RevisionSequence: rev.Sequence, LifecycleState: in.NewState,
-		TrustLevel: res.TrustLevel, EffectiveTier: prof.EffectiveTier, ChangeSequence: seq, Warnings: []Warning{}}, nil
+		TrustLevel: trust, EffectiveTier: tier, ChangeSequence: seq, Warnings: []Warning{}}, nil
+}
+
+// approves reports whether activating res by c is an approval: a direct
+// person (never an agent session) activating an untrusted, locally owned
+// draft (a proposal, as in the Standing Rules Database pending queue).
+// Reactivating inactive content is not approval, so trust a person lowered
+// deliberately is never silently restored. Organization content is never
+// approved locally (R-22).
+func approves(c Caller, res *storage.Resource) bool {
+	return c.Subject.AgentInstanceID == "" && res.LifecycleState == "draft" &&
+		res.TrustLevel == "untrusted" && res.OrganizationID == nil
 }
 
 // AuditRejected records a rejected transition in its own transaction.

@@ -331,6 +331,70 @@ func TestAgentContentCannotSelfElevate(t *testing.T) {
 	wantCode(t, err, errs.PermissionDenied)
 }
 
+// TestApprovalMakesAgentRuleFull mirrors the Standing Rules Database approval
+// queue (R-27): an agent's rule is a proposal (draft, untrusted, Tier 2); an
+// agent activating content is never approval; a person activating it approves
+// it, so it becomes a full rule at its declared tier. Trust changes re-derive
+// the indexed tier in both directions.
+func TestApprovalMakesAgentRuleFull(t *testing.T) {
+	e := newEnv(t)
+	tier1 := docText("standing_rule", "Proposed", strings.ReplaceAll(samplePayloads["standing_rule"], "%TIER%", "1"), `[]`, `[]`)
+	indexTier := func(id string) int {
+		t.Helper()
+		idx, err := e.db.Read().GetIndex(ctx, id)
+		if err != nil || idx == nil {
+			t.Fatalf("index %v", err)
+		}
+		return idx.Tier
+	}
+	ag := e.agent(e.owner, "resource.create", "resource.read", "resource.revise", "resource.activate", "resource.deactivate")
+	// Agent self-activation is not approval.
+	self := e.mustCreate(ag, tier1, "active")
+	if self.TrustLevel != "untrusted" || self.EffectiveTier != 2 || indexTier(self.ResourceID) != 2 {
+		t.Fatalf("agent self-activation elevated: %+v", self)
+	}
+	// A proposal: draft, untrusted, Tier 2.
+	p := e.mustCreate(ag, tier1, "")
+	if p.LifecycleState != "draft" || p.TrustLevel != "untrusted" || indexTier(p.ResourceID) != 2 {
+		t.Fatalf("proposal %+v", p)
+	}
+	// The person approves it.
+	own := e.caller(e.owner)
+	a, err := e.setState(own, p.ResourceID, p.RevisionID, "active")
+	if err != nil || a.TrustLevel != "locally_trusted" || a.EffectiveTier != 1 || indexTier(p.ResourceID) != 1 {
+		t.Fatalf("approval: %+v %v", a, err)
+	}
+	evs, _ := e.db.Read().AuditEvents(ctx, storage.AuditFilter{Limit: 10, EventTypes: []string{EventTrustChanged}, TargetID: &p.ResourceID})
+	if len(evs) != 1 || evs[0].Details["reason"] != "approved" || evs[0].Details["new_trust_level"] != "locally_trusted" {
+		t.Fatalf("approval not audited as a trust change: %+v", evs)
+	}
+	// Lowering trust demotes the indexed tier; raising it restores Tier 1.
+	tc := func(trust string) *MutationResult {
+		t.Helper()
+		var r *MutationResult
+		e.tx(func(tx *storage.Tx) error {
+			var err error
+			r, err = e.svc.TrustChange(ctx, tx, own, TrustChangeInput{ResourceID: p.ResourceID, ExpectedRevisionID: p.RevisionID, NewTrust: trust, Reason: "review"})
+			return err
+		})
+		return r
+	}
+	if r := tc("untrusted"); r.EffectiveTier != 2 || indexTier(p.ResourceID) != 2 {
+		t.Fatalf("trust lowered but tier kept: %+v", r)
+	}
+	if r := tc("locally_trusted"); r.EffectiveTier != 1 || indexTier(p.ResourceID) != 1 {
+		t.Fatalf("trust raised but tier not restored: %+v", r)
+	}
+	// Reactivation is not approval: deliberately lowered trust stays lowered.
+	tc("untrusted")
+	if _, err := e.setState(own, p.ResourceID, p.RevisionID, "inactive"); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := e.setState(own, p.ResourceID, p.RevisionID, "active"); err != nil || r.TrustLevel != "untrusted" || indexTier(p.ResourceID) != 2 {
+		t.Fatalf("reactivation re-trusted content: %+v %v", r, err)
+	}
+}
+
 func depDoc(name, target, constraint string, required bool) string {
 	req := "false"
 	if required {

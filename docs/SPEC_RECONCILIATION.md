@@ -818,6 +818,19 @@ Owner decision (2026-12-18): each organization has a vault in the Compliance Eng
 5. **Subscription gating:** this is one of the minimum status operations still allowed while suspended (SYNC 23).
 
 Built together with restore in Phase 12.
+
+## R-27 Rule behavior matches the Standing Rules Database (owner decision, 2026-12-19)
+
+The owner directed that rules behave exactly as in the Standing Rules Database (SRD) skill, plugin and dashboard. These SRD behaviors were adopted:
+
+1. **Approval makes a full rule (implemented).** An agent's rule is a proposal: it is created `untrusted`, and a declared Tier 1 is indexed as Tier 2 (`tier1_requires_local_trust`). When a person (never an agent session) activates an untrusted, locally owned **draft**, that is approval. The resource becomes `locally_trusted` and keeps its declared tier, Tier 1 included. Approval is audited as `resource.trust_changed` with reason `approved`. An agent activating its own content is never approval. Reactivating inactive content is not approval either, so trust a person lowered deliberately is never silently restored. Organization content is never approved locally (R-22). Every trust change now re-derives the indexed tier in both directions (`EffectiveTierFor`). This replaces the earlier "level-3 agents author trusted content" design for Q5: no agent level can trust anything, and the person's approval is what makes a rule real.
+2. **No Tier 2 cap** (pending): every matching Tier 2 rule is returned by default.
+3. **Kill switch** (pending): an organization lockdown in the signed bundle. Evaluation returns only the lockdown rule, and local writes freeze until a later bundle lifts it. The dashboard control is Compliance Engine work.
+4. **Withdrawn org rules are deprecated** (pending): this is R-25 item 6, built the SRD way. History is kept and personal resources are never touched.
+5. **Expiry turns org rules off** (pending): when org policy expires, org rules stop applying, as in SRD.
+
+Not adopted: SRD's HIGH/MED/LOW priority scale. Synlibra keeps numeric priority with organization-over-local precedence.
+
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a
