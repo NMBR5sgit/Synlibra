@@ -102,6 +102,7 @@ func TestMethodSchemasMatchImplementation(t *testing.T) {
 		{"api/1.0/methods/resource.create.json", resources.MutationResult{}, resourceCreateParams{}, true},
 		{"api/1.0/methods/resource.update.json", resources.MutationResult{}, resourceUpdateParams{}, true},
 		{"api/1.0/methods/resource.set_state.json", resources.MutationResult{}, resourceSetStateParams{}, true},
+		{"api/1.0/methods/resource.trust_change.json", resources.MutationResult{}, resourceTrustChangeParams{}, true},
 		{"api/1.0/methods/resource.get.json", resources.GetResult{}, resourceGetParams{}, true},
 		{"api/1.0/methods/resource.get_revision.json", resources.RevisionResult{}, resourceGetRevisionParams{}, true},
 		{"api/1.0/methods/resource.list.json", resources.ListResult{}, resourceListParams{}, true},

@@ -29,6 +29,7 @@ func (s *Server) registerResource() {
 		{Name: "resource.create", Feature: FeatureResourceLifecycle, Timeout: TimeoutMutation, Fn: s.resourceCreate},
 		{Name: "resource.update", Feature: FeatureResourceLifecycle, Timeout: TimeoutMutation, Fn: s.resourceUpdate},
 		{Name: "resource.set_state", Feature: FeatureResourceLifecycle, Timeout: TimeoutMutation, Fn: s.resourceSetState},
+		{Name: "resource.trust_change", Feature: FeatureResourceLifecycle, Timeout: TimeoutMutation, Fn: s.resourceTrustChange},
 	} {
 		m.SelfAuthorized = true
 		s.Register(m)
@@ -184,6 +185,25 @@ func (s *Server) resourceSetState(ctx context.Context, sess *Session, req *proto
 	return s.mutate(ctx, sess, req, func(tx *storage.Tx) (any, error) {
 		return s.svc().SetState(ctx, tx, s.caller(sess, req), resources.SetStateInput{ResourceID: p.ResourceID,
 			ExpectedRevisionID: p.ExpectedRevisionID, NewState: p.NewState, Reason: p.Reason})
+	})
+}
+
+type resourceTrustChangeParams struct {
+	ResourceID         string `json:"resource_id"`
+	ExpectedRevisionID string `json:"expected_revision_id"`
+	NewTrust           string `json:"new_trust"`
+	Reason             string `json:"reason"`
+}
+
+func (s *Server) resourceTrustChange(ctx context.Context, sess *Session, req *protocol.Request) (any, error) {
+	var p resourceTrustChangeParams
+	if err := protocol.DecodeParams(req.Params, &p); err != nil {
+		return nil, err
+	}
+	return s.mutate(ctx, sess, req, func(tx *storage.Tx) (any, error) {
+		return s.svc().TrustChange(ctx, tx, s.caller(sess, req), resources.TrustChangeInput{
+			ResourceID: p.ResourceID, ExpectedRevisionID: p.ExpectedRevisionID,
+			NewTrust: p.NewTrust, Reason: p.Reason})
 	})
 }
 

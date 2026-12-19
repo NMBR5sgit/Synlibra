@@ -26,6 +26,7 @@ const (
 	EventRevised         = "resource.revised"
 	EventStateChanged    = "resource.state_changed"
 	EventInvalidRejected = "resource.state_change_rejected"
+	EventTrustChanged    = "resource.trust_changed"
 )
 
 // Graph bounds (MATCH §18: dependency graph size and traversal depth).
@@ -481,6 +482,81 @@ func (s *Service) Update(ctx context.Context, tx *storage.Tx, c Caller, in Updat
 	}
 	return &MutationResult{ResourceID: res.ID, RevisionID: rev.ID, RevisionSequence: rev.Sequence, LifecycleState: res.LifecycleState,
 		TrustLevel: trust, EffectiveTier: prof.EffectiveTier, ChangeSequence: seq, Warnings: nonNilWarnings(warns)}, nil
+}
+
+// TrustChangeInput are resource.trust_change parameters. A person changes the trust
+// level of a resource they own or administer; an agent can never do this.
+type TrustChangeInput struct {
+	ResourceID         string
+	ExpectedRevisionID string
+	NewTrust           string
+	Reason             string
+}
+
+// TrustChange changes a resource's trust level. A person must hold
+// resource.trust_change on the resource. An agent can never change trust.
+// Organization-owned resources are OrgControlled: only an organization process
+// can change their trust (R-22). The change is audited.
+func (s *Service) TrustChange(ctx context.Context, tx *storage.Tx, c Caller, in TrustChangeInput) (*MutationResult, error) {
+	if !IsUUIDv7(in.ResourceID) {
+		return nil, invalidParam("resource_id")
+	}
+	if !IsUUIDv7(in.ExpectedRevisionID) {
+		return nil, invalidParam("expected_revision_id")
+	}
+	if c.Subject.AgentInstanceID != "" {
+		return nil, errs.New(errs.PermissionDenied, "An agent cannot change a resource's trust level.")
+	}
+	valid := false
+	for _, t := range TrustLevels {
+		valid = valid || t == in.NewTrust
+	}
+	if !valid {
+		return nil, invalidParam("new_trust")
+	}
+	if err := reasonText(in.Reason, "reason"); err != nil {
+		return nil, err
+	}
+	res, err := tx.GetResource(ctx, in.ResourceID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.require(ctx, tx.Q, c, authorization.Request{Permission: "resource.change_trust", ResourceID: in.ResourceID}); err != nil {
+		return nil, err
+	}
+	// Organization-owned resources are OrgControlled (R-22).
+	if res.OrganizationID != nil {
+		return nil, errs.New(errs.PermissionDenied, "Organization-owned resources cannot have their trust changed locally.").
+			WithDetails(map[string]any{"reason": "org_controlled"})
+	}
+	if res.CurrentRevisionID == nil || *res.CurrentRevisionID != in.ExpectedRevisionID {
+		return nil, conflict(res.CurrentRevisionID)
+	}
+	if in.NewTrust == res.TrustLevel {
+		return nil, errs.New(errs.ResourceInvalidState, "the resource already has this trust level.")
+	}
+	if err := tx.SetTrustLevel(ctx, res.ID, in.NewTrust, c.Subject.PrincipalID); err != nil {
+		return nil, err
+	}
+	seq, err := s.change(ctx, tx, c, res.ID, "updated")
+	if err != nil {
+		return nil, err
+	}
+	if err := s.audit(ctx, tx, c, EventTrustChanged, res.ID, map[string]any{
+		"previous_trust_level": res.TrustLevel, "new_trust_level": in.NewTrust,
+		"reason": in.Reason, "revision_id": res.CurrentRevisionID}); err != nil {
+		return nil, err
+	}
+	// Re-read the current revision to get the stored profile for the effective tier.
+	rev, err := tx.GetRevision(ctx, *res.CurrentRevisionID)
+	if err != nil {
+		return nil, err
+	}
+	var prof Profile
+	_ = json.Unmarshal([]byte(rev.RetrievalJSON), &prof)
+	return &MutationResult{ResourceID: res.ID, RevisionID: *res.CurrentRevisionID, RevisionSequence: rev.Sequence,
+		LifecycleState: res.LifecycleState, TrustLevel: in.NewTrust, EffectiveTier: prof.EffectiveTier,
+		ChangeSequence: seq, Warnings: []Warning{}}, nil
 }
 
 // SetStateInput are resource.set_state parameters.

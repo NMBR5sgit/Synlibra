@@ -313,7 +313,7 @@ func TestHealthAndCapabilities(t *testing.T) {
 	if err := c.Call(ctxT(t), "system.capabilities", nil, map[string]any{}, &caps); err != nil {
 		t.Fatal(err)
 	}
-	if caps.SchemaVersion != storage.LatestVersion() || caps.SupportedProtocolVersions[0] != "1.0" || len(caps.Methods) != 30 ||
+	if caps.SchemaVersion != storage.LatestVersion() || caps.SupportedProtocolVersions[0] != "1.0" || len(caps.Methods) != 31 ||
 		caps.SupportedResourceTypes == nil || caps.MaximumTransferBytes != 256<<20 {
 		t.Fatalf("caps %+v", caps)
 	}

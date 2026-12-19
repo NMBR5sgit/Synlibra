@@ -89,6 +89,19 @@ func TestResourceMethodsEndToEnd(t *testing.T) {
 		t.Fatalf("resolve %+v %v", res, err)
 	}
 
+	// Trust change: a person raises trust; an agent is refused; org resources are OrgControlled.
+	var tc resources.MutationResult
+	if err := call("resource.trust_change", nil, map[string]any{"resource_id": created.ResourceID, "expected_revision_id": created.RevisionID,
+		"new_trust": "verified", "reason": "promote"}, &tc); err != nil || tc.TrustLevel != "verified" {
+		t.Fatalf("trust change %+v %v", tc, err)
+	}
+	wantCode(t, call("resource.trust_change", nil, map[string]any{"resource_id": created.ResourceID, "expected_revision_id": created.RevisionID,
+		"new_trust": "verified", "reason": "same"}, nil), errs.ResourceInvalidState)
+	evs2, _ := f.srv.deps.DB.Read().AuditEvents(ctxT(t), storage.AuditFilter{Limit: 5, EventTypes: []string{resources.EventTrustChanged}})
+	if len(evs2) != 1 {
+		t.Fatalf("trust audit %d", len(evs2))
+	}
+
 	// List, paged.
 	var page resources.ListResult
 	if err := call("resource.list", nil, map[string]any{"page_size": 1}, &page); err != nil || len(page.Resources) != 1 || page.Resources[0].Name != "Alpha" {

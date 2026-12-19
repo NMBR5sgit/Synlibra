@@ -36,6 +36,8 @@ func init() {
 }
 
 // Lifecycle states (DB §4.7).
+var TrustLevels = []string{"untrusted", "verified", "locally_trusted", "organization_trusted", "system_trusted"}
+
 var LifecycleStates = []string{"draft", "pending_validation", "active", "inactive", "archived", "quarantined", "deprecated", "deleted"}
 
 func validatePayload(d *Document) error {
