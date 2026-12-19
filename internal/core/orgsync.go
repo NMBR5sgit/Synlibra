@@ -59,7 +59,11 @@ func (i *Instance) Syncer(ctx context.Context, coreVersion string, httpc *http.C
 	if httpc != nil {
 		c.HTTP = httpc
 	}
-	return &orgsync.Syncer{DB: i.DB, Client: c, MachineID: i.Identity.MachineID, CoreVersion: coreVersion,
+	key, err := orgsync.LoadMachineKey(i.Config.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	return &orgsync.Syncer{DB: i.DB, Client: c, MachineID: i.Identity.MachineID, CoreVersion: coreVersion, MachineKey: key, CredDir: i.Config.DataDir,
 		Policy: &policy.Manager{DB: i.DB, MachineID: i.Identity.MachineID, CoreVersion: coreVersion}}, nil
 }
 

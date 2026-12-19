@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -491,4 +492,223 @@ func TestResourceSectionsAndOrgPolicy(t *testing.T) {
 		p["resource_restrictions"] = restr(map[string]any{"resource_ids": []any{mine}})
 	})
 	bad("empty restriction id", func(p map[string]any) { p["resource_restrictions"] = restr(map[string]any{"restriction_id": ""}) })
+}
+
+// --- key rotation and recovery (§12.6, R-23) ---
+
+type testKey struct {
+	id   string
+	pub  ed25519.PublicKey
+	priv ed25519.PrivateKey
+}
+
+func newKey(id string) testKey {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	return testKey{id, pub, priv}
+}
+
+func (k testKey) add(role string) map[string]any {
+	return map[string]any{"action": "add", "key_id": k.id, "role": role, "public_key": base64.StdEncoding.EncodeToString(k.pub),
+		"valid_from": "2026-01-01T00:00:00.000Z", "valid_until": nil}
+}
+
+func upd(action, id, role string) map[string]any {
+	return map[string]any{"action": action, "key_id": id, "role": role, "public_key": "", "valid_from": "", "valid_until": nil}
+}
+
+// signed issues doc signed by key k (its key id is written into the bundle).
+func (e *env) signed(k testKey, seq, prev int64, updates ...map[string]any) ([]byte, string) {
+	e.t.Helper()
+	d := e.doc(seq, prev)
+	d["signing_key_id"] = k.id
+	us := []any{}
+	for _, u := range updates {
+		us = append(us, u)
+	}
+	d["trust_updates"] = us
+	b, sig, err := Issue(k.priv, d)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return b, sig
+}
+
+func (e *env) applySigned(k testKey, seq, prev int64, updates ...map[string]any) error {
+	b, sig := e.signed(k, seq, prev, updates...)
+	_, err := e.m.Apply(ctx, b, sig)
+	return err
+}
+
+func (e *env) anchorStatus(id string) string {
+	as, _ := e.db.Read().TrustAnchorsByKey(ctx, id)
+	if len(as) != 1 {
+		return "absent"
+	}
+	return as[0].Status
+}
+
+func TestKeyRotationWithOverlap(t *testing.T) {
+	e := newEnv(t)
+	k1 := testKey{"org-key-1", nil, e.priv}
+	k2 := newKey("org-key-2")
+	// The existing key authorizes its replacement; both work during the overlap.
+	if err := e.applySigned(k1, 1, 0, k2.add(RolePolicy)); err != nil {
+		t.Fatal(err)
+	}
+	as, _ := e.db.Read().TrustAnchorsByKey(ctx, "org-key-2")
+	if len(as) != 1 || as[0].IntroducedBy == nil || *as[0].IntroducedBy != "org-key-1" || RoleOf(&as[0]) != RolePolicy {
+		t.Fatalf("anchor %+v", as)
+	}
+	if err := e.applySigned(k2, 2, 1); err != nil {
+		t.Fatalf("new key during overlap: %v", err)
+	}
+	if err := e.applySigned(k1, 3, 2); err != nil {
+		t.Fatalf("old key during overlap: %v", err)
+	}
+	// Retiring the old key ends the overlap.
+	if err := e.applySigned(k2, 4, 3, upd("retire", "org-key-1", RolePolicy)); err != nil {
+		t.Fatal(err)
+	}
+	if s := e.anchorStatus("org-key-1"); s != "retired" {
+		t.Fatalf("old key %s", s)
+	}
+	wantReject(t, e.applySigned(k1, 5, 4), errs.PolicyInvalidSignature, ReasonKeyRetired)
+	if err := e.applySigned(k2, 5, 4); err != nil {
+		t.Fatal(err)
+	}
+	// A key the active bundle's authority never authorized does nothing, even
+	// if its signature is valid.
+	stranger := newKey("never-added")
+	wantReject(t, e.applySigned(stranger, 6, 5), errs.PolicyInvalidSignature, ReasonKeyUntrusted)
+}
+
+func TestTrustUpdateRules(t *testing.T) {
+	e := newEnv(t)
+	k1 := testKey{"org-key-1", nil, e.priv}
+	k2 := newKey("org-key-2")
+	rec := newKey("rec-1")
+	if err := e.applySigned(k1, 1, 0, k2.add(RolePolicy)); err != nil {
+		t.Fatal(err)
+	}
+	seq, prev := int64(2), int64(1)
+	try := func(name string, reason Reason, signer testKey, updates ...map[string]any) {
+		t.Helper()
+		err := e.applySigned(signer, seq, prev, updates...)
+		if reason == "" {
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			seq, prev = seq+1, seq
+			return
+		}
+		if ReasonOf(err) != reason {
+			t.Errorf("%s: %v (%s)", name, err, ReasonOf(err))
+		}
+	}
+	try("key id reuse", ReasonTrustUpdate, k1, k2.add(RolePolicy))
+	try("revoke unknown", ReasonTrustUpdate, k1, upd("revoke", "ghost", RolePolicy))
+	try("wrong role", ReasonTrustUpdate, k1, upd("revoke", "org-key-2", RoleRecovery))
+	try("bad action", ReasonTrustUpdate, k1, upd("promote", "org-key-2", RolePolicy))
+	try("duplicate in one bundle", ReasonTrustUpdate, k1, upd("retire", "org-key-2", RolePolicy), upd("revoke", "org-key-2", RolePolicy))
+	try("primary adds recovery", ReasonTrustUpdate, k1, rec.add(RoleRecovery))
+	try("bad public key", ReasonTrustUpdate, k1, map[string]any{"action": "add", "key_id": "x", "role": RolePolicy, "public_key": "AAAA", "valid_from": "2026-01-01T00:00:00.000Z", "valid_until": nil})
+	try("bad valid_from", ReasonTrustUpdate, k1, map[string]any{"action": "add", "key_id": "x", "role": RolePolicy,
+		"public_key": base64.StdEncoding.EncodeToString(rec.pub), "valid_from": "soon", "valid_until": nil})
+	try("empty key id", ReasonTrustUpdate, k1, upd("revoke", "", RolePolicy))
+	// Locking the organization out is refused: both keys gone.
+	try("revoke every key", ReasonTrustUpdate, k1, upd("revoke", "org-key-1", RolePolicy), upd("revoke", "org-key-2", RolePolicy))
+	// Revoking the signing key itself is fine when another usable key remains.
+	try("revoke self with another key left", "", k1, upd("revoke", "org-key-1", RolePolicy))
+	if s := e.anchorStatus("org-key-1"); s != "revoked" {
+		t.Fatalf("key 1 %s", s)
+	}
+	// The last remaining key cannot be removed or retired.
+	try("retire the last key", ReasonTrustUpdate, k2, upd("retire", "org-key-2", RolePolicy))
+	// A revoked key cannot be revoked or retired again, and cannot be re-added.
+	try("revoke twice", ReasonTrustUpdate, k2, upd("revoke", "org-key-1", RolePolicy))
+	k3 := newKey("org-key-3")
+	try("replace in the same bundle", "", k2, k3.add(RolePolicy), upd("retire", "org-key-2", RolePolicy))
+	// Rejected updates left the earlier state untouched.
+	if s := e.anchorStatus("org-key-3"); s != "active" || e.anchorStatus("org-key-2") != "retired" || e.state().ActiveSequence != seq-1 {
+		t.Fatalf("state after rotation: k3=%s k2=%s seq=%d", s, e.anchorStatus("org-key-2"), e.state().ActiveSequence)
+	}
+}
+
+func TestRecoveryKeyChangesTrustNeverPolicy(t *testing.T) {
+	e := newEnv(t)
+	k1 := testKey{"org-key-1", nil, e.priv}
+	rec := newKey("rec-1")
+	pub := rec.pub
+	org := e.tenant
+	r := RoleRecovery
+	e.tx(func(tx *storage.Tx) error {
+		return tx.InsertTrustAnchor(ctx, &storage.TrustAnchor{ID: ids.New(), OrganizationID: &org, Kind: "organization_policy", KeyID: rec.id, Algorithm: "Ed25519",
+			PublicKey: pub, PublisherID: &r, Status: "active", ValidFrom: "2026-01-01T00:00:00.000Z"})
+	})
+	k3 := newKey("org-key-3")
+	// No policy has ever been activated: a recovery key cannot bootstrap one.
+	wantReject(t, e.applySigned(rec, 1, 0, k3.add(RolePolicy)), errs.PolicyInvalid, ReasonRecoveryScope)
+	if err := e.applySigned(k1, 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	// A recovery key signing an ordinary bundle is refused.
+	wantReject(t, e.applySigned(rec, 2, 1), errs.PolicyInvalid, ReasonRecoveryScope)
+	// ... and so is one that tries to change policy while rotating keys.
+	b, sig := func() ([]byte, string) {
+		d := e.doc(2, 1)
+		d["signing_key_id"] = rec.id
+		d["trust_updates"] = []any{k3.add(RolePolicy)}
+		d["policy"].(map[string]any)["acknowledgment_requirements"] = []any{}
+		out, s, err := Issue(rec.priv, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out, s
+	}()
+	_, err := e.m.Apply(ctx, b, sig)
+	wantReject(t, err, errs.PolicyInvalid, ReasonRecoveryScope)
+	// Primary compromise: the recovery key adds a new primary and revokes the old one.
+	if err := e.applySigned(rec, 2, 1, k3.add(RolePolicy), upd("revoke", "org-key-1", RolePolicy)); err != nil {
+		t.Fatalf("recovery rotation: %v", err)
+	}
+	if e.anchorStatus("org-key-1") != "revoked" || e.anchorStatus("org-key-3") != "active" {
+		t.Fatal("rotation not applied")
+	}
+	wantReject(t, e.applySigned(k1, 3, 2), errs.PolicyInvalidSignature, ReasonKeyRevoked)
+	// The new primary issues policy again; the recovery key is untouched.
+	if err := e.applySigned(k3, 3, 2); err != nil {
+		t.Fatal(err)
+	}
+	// Recovery keys can be rotated, but only by a recovery key.
+	rec2 := newKey("rec-2")
+	wantReject(t, e.applySigned(k3, 4, 3, rec2.add(RoleRecovery)), errs.PolicyInvalid, ReasonTrustUpdate)
+	wantReject(t, e.applySigned(k3, 4, 3, upd("revoke", "rec-1", RoleRecovery)), errs.PolicyInvalid, ReasonTrustUpdate)
+	if err := e.applySigned(rec, 4, 3, rec2.add(RoleRecovery), upd("retire", "rec-1", RoleRecovery)); err != nil {
+		t.Fatalf("recovery key rotation: %v", err)
+	}
+	// A recovery update that would leave no usable policy key is refused too.
+	wantReject(t, e.applySigned(rec2, 5, 4, upd("revoke", "org-key-3", RolePolicy)), errs.PolicyInvalid, ReasonTrustUpdate)
+}
+
+func TestTrustUpdateLimitsAndRoleMatch(t *testing.T) {
+	e := newEnv(t)
+	k1 := testKey{"org-key-1", nil, e.priv}
+	rec := newKey("rec-1")
+	org, r := e.tenant, RoleRecovery
+	e.tx(func(tx *storage.Tx) error {
+		return tx.InsertTrustAnchor(ctx, &storage.TrustAnchor{ID: ids.New(), OrganizationID: &org, Kind: "organization_policy", KeyID: rec.id, Algorithm: "Ed25519",
+			PublicKey: rec.pub, PublisherID: &r, Status: "active", ValidFrom: "2026-01-01T00:00:00.000Z"})
+	})
+	if err := e.applySigned(k1, 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	var many []map[string]any
+	for i := 0; i < 17; i++ {
+		many = append(many, newKey("bulk-"+strconv.Itoa(i)).add(RolePolicy))
+	}
+	wantReject(t, e.applySigned(k1, 2, 1, many...), errs.PolicyInvalid, ReasonTrustUpdate)
+	// A recovery key addressing a policy key as if it were a recovery key.
+	wantReject(t, e.applySigned(rec, 2, 1, upd("revoke", "org-key-1", RoleRecovery)), errs.PolicyInvalid, ReasonTrustUpdate)
+	// A recovery key that is not a recovery key by role.
+	wantReject(t, e.applySigned(k1, 2, 1, upd("revoke", "rec-1", RolePolicy)), errs.PolicyInvalid, ReasonTrustUpdate)
 }

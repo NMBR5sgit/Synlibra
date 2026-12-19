@@ -176,3 +176,6 @@ as each phase begins. Handoff §25-37 acceptance criteria map 1:1 to new rows.
 | OR-2 | Exclusions and type filters cannot remove organization content | R-22 | `excludedBy`, `selectConditional` | `TestCallerCannotRemoveOrganizationContent` | Done |
 | OR-3 | Bundle mandates: Tier 1, pinned revision, declared digest, never skipped | SYNC 12.2, R-22 | `applyMandates`, `Source.OrgPolicy` | `TestOrganizationMandates`, `TestResourceSectionsAndOrgPolicy` | Done |
 | OR-4 | Bundle restrictions withhold local content at every tier, never organization content | SYNC 12.2, R-22 | `applyRestrictions` | `TestOrganizationRestrictions`, `TestResourceSectionsAndOrgPolicy` | Done |
+| CR-1 | Credential renewal requires machine-key possession; revoked is never retried | SYNC 10, R-23 | `renewIfDue`, `Renew` | `TestCredentialRenewal`, `TestRenewalRequiresTheMachineKey`, `TestRevokedCredentialIsNotRenewed` | Done |
+| KR-1 | Key rotation with overlap, no lockout, no key reuse | SYNC 12.6, R-23 | `planTrustUpdates` | `TestKeyRotationWithOverlap`, `TestTrustUpdateRules` | Done |
+| KR-2 | Recovery key changes trust only, never policy | SYNC 12.6, R-23 | `sameEnforceable` | `TestRecoveryKeyChangesTrustNeverPolicy`, `TestEnrollmentStoresRecoveryKeys` | Done |

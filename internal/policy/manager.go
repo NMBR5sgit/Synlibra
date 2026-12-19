@@ -36,6 +36,7 @@ type Verified struct {
 	Signature []byte
 	// Idempotent is true for an exact retransmission of the active bundle.
 	Idempotent bool
+	updates    []plannedUpdate
 }
 
 // Outcome describes a successful Apply.
@@ -163,6 +164,29 @@ func (m *Manager) Verify(ctx context.Context, q storage.Q, raw []byte, signature
 	if err := validatePolicy(b); err != nil {
 		return nil, err
 	}
+	// Trust updates, and the limits on what a recovery key may do (§12.6).
+	signerRole := RoleOf(anchor)
+	if signerRole == RoleRecovery {
+		if len(b.TrustUpdates) == 0 {
+			return nil, Rejection(errs.PolicyInvalid, ReasonRecoveryScope, "A recovery key can sign only bundles that change trust.")
+		}
+		active, err := q.ActivePolicyBundle(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var prev *Bundle
+		if active != nil {
+			prev, _, _ = Parse([]byte(active.ManifestJSON))
+		}
+		if prev == nil || !sameEnforceable(prev, b) {
+			return nil, Rejection(errs.PolicyInvalid, ReasonRecoveryScope, "A recovery key cannot change policy, only trust.")
+		}
+	}
+	updates, err := planTrustUpdates(ctx, q, b, signerRole, now)
+	if err != nil {
+		return nil, err
+	}
+	v.updates = updates
 	return v, nil
 }
 
@@ -207,6 +231,9 @@ func (m *Manager) Apply(ctx context.Context, raw []byte, signature string) (*Out
 		if err := tx.InsertPolicyBundle(ctx, pb); err != nil {
 			return err
 		}
+		if err := applyTrustUpdates(ctx, tx, b, v.updates); err != nil {
+			return err
+		}
 		if err := tx.SupersedeActiveBundles(ctx, b.ID); err != nil {
 			return err
 		}
@@ -223,7 +250,7 @@ func (m *Manager) Apply(ctx context.Context, raw []byte, signature string) (*Out
 		}
 		tt := "policy_bundle"
 		if err := tx.AppendAudit(ctx, &storage.AuditEvent{ID: ids.New(), MachineID: &m.MachineID, EventType: EventActivated, TargetType: &tt, TargetID: &b.ID,
-			Result: "success", Details: map[string]any{"sequence": b.Sequence, "policy_generation": gen, "digest": v.Digest, "signing_key_id": b.SigningKeyID}}); err != nil {
+			Result: "success", Details: map[string]any{"sequence": b.Sequence, "policy_generation": gen, "digest": v.Digest, "signing_key_id": b.SigningKeyID, "trust_updates": len(v.updates)}}); err != nil {
 			return err
 		}
 		out = &Outcome{BundleID: b.ID, Sequence: b.Sequence, PolicyGeneration: gen, FreshnessDeadline: deadline}

@@ -140,7 +140,9 @@ type Bundle struct {
 	Scope              Scope     `json:"scope"`
 	Policy             Body      `json:"policy"`
 	ResourcePayloads   []Payload `json:"resource_payloads"`
-	Integrity          Integrity `json:"integrity"`
+	// TrustUpdates rotate or revoke the organization's signing keys (§12.6).
+	TrustUpdates []TrustUpdate `json:"trust_updates"`
+	Integrity    Integrity     `json:"integrity"`
 }
 
 // Reason is a stable machine-readable rejection reason, carried in error
@@ -165,6 +167,8 @@ const (
 	ReasonNotYet         Reason = "not_yet_effective"
 	ReasonExpired        Reason = "expired"
 	ReasonInvalidPolicy  Reason = "invalid_policy"
+	ReasonTrustUpdate    Reason = "invalid_trust_update"
+	ReasonRecoveryScope  Reason = "recovery_scope_violation"
 )
 
 // Rejection builds a policy error with a stable reason.

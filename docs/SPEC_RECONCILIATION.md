@@ -774,6 +774,16 @@ Owner direction (2026-12-18): on an installation enrolled in an organization, or
 4. **`resource_restrictions`.** Entries: `restriction_id` (unique), `resource_ids` and/or `resource_types` (at least one), optional `authorities` limited to `local_user`, `imported` and `untrusted` (empty means all three), and optional `scope`. Matching local content is withheld at every tier, including local Tier 1 rules, with omission reason `restricted_by_organization`. This doesn't fail the evaluation. A restriction can never withhold organization or Core content. A bundle that restricts a resource it also mandates is invalid.
 5. **Scope.** Same as R-20 item 8: employee scope matches the person's external identity, and team scope applies (over-applying is the safe failure).
 6. **Still not enforced.** `storage_restrictions`, `client_restrictions` and `enforcement_settings` are verified and stored only. Local capability toggles don't exist yet. When they do, organization values from `enforcement_settings` will take precedence and appear read-only (SETTINGS_LAYOUT).
+## R-23 Credential renewal and signing-key rotation (Phase 10d)
+
+1. **Machine key.** Enrollment creates an Ed25519 machine key in the data directory (`machine-key`, 0600, atomic write). Only the public half is sent to the organization. The key never leaves the machine.
+2. **Renewal.** `POST /sync/v1/credentials/renew` carries the machine ID, a timestamp, a nonce and an Ed25519 signature over `"synlibra-credential-renew/1\n"+machine+"\n"+issued_at+"\n"+nonce`. A copied credential without the key can't renew. The credential and its expiry are stored together; a failed renewal keeps the old credential and is audited (`credential.renewal_failed`). Renewal happens within 15 minutes of expiry, and once, then the cycle retried, when the service answers `SYNC_CREDENTIAL_EXPIRED`.
+3. **Terminal states.** After `SYNC_CREDENTIAL_REVOKED`, `SYNC_MACHINE_REVOKED` or `SYNC_MACHINE_UNKNOWN`, Core never tries to renew. Only an approved re-enrollment restores standing. The service's last stable code is kept in `sync_state.last_remote_code` so "revoked" is never confused with "offline", and success clears it.
+4. **Key roles.** Organization signing keys are `organization_policy` anchors with role `policy`, or `recovery` (marked in `publisher_id`). The invitation may carry up to 4 `recovery_keys`.
+5. **Rotation.** A bundle may carry up to 16 `trust_updates` (`add`, `retire`, `revoke`), authorized by the key that signs it. Old and new keys both work until the old one is retired. Key IDs are never reused. Revocation is final. An update that would leave no usable policy key is refused, so an organization can't lock itself out.
+6. **Recovery.** Only a recovery key can change recovery keys. A recovery key can sign only a bundle that changes trust and leaves the enforceable policy byte-identical (`recovery_scope_violation` otherwise). This lets an organization replace a compromised primary key without that key.
+7. **Atomicity.** Trust updates apply in the same transaction as bundle activation. A refused bundle changes nothing.
+8. **Still open.** Health and recovery status reports, and resource payload transfer.
 ## Unresolved material decisions
 
 None currently block implementation. Items that need product input before a

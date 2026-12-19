@@ -7,11 +7,13 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	stdsync "sync"
 	"testing"
@@ -52,7 +54,15 @@ type refServer struct {
 	policyAcks  []PolicyAck
 	heartbeats  int
 	forceStatus int
+	badExpiry   bool
 	notDurable  bool
+	machinePub  ed25519.PublicKey
+	credSeq     int
+	credTTL     time.Duration
+	now         func() time.Time
+	expired     bool
+	revoked     bool
+	nonces      map[string]bool
 	overclaim   int64
 }
 
@@ -60,7 +70,7 @@ func newRef(t *testing.T) *refServer {
 	t.Helper()
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	r := &refServer{tenant: ids.New(), token: "invite-token", credential: "machine-cred", priv: priv, pub: pub, bundles: map[string][]byte{}, sigs: map[string]string{},
-		sub: SubActive, stored: map[int64]bool{}, calls: map[string]int{}, idemSeen: map[string]int{}}
+		sub: SubActive, stored: map[int64]bool{}, calls: map[string]int{}, idemSeen: map[string]int{}, nonces: map[string]bool{}, now: time.Now}
 	r.srv = httptest.NewUnstartedServer(http.HandlerFunc(r.handle))
 	r.srv.TLS = &tls.Config{MinVersion: tls.VersionTLS13}
 	r.srv.StartTLS()
@@ -88,11 +98,32 @@ func (r *refServer) handle(w http.ResponseWriter, q *http.Request) {
 			r.write(w, 401, map[string]any{"code": "SYNC_ENROLLMENT_INVALID"})
 			return
 		}
-		r.write(w, 200, EnrollResponse{TenantID: r.tenant, Credential: r.credential, SubscriptionState: r.sub})
+		var er EnrollRequest
+		_ = json.NewDecoder(q.Body).Decode(&er)
+		if pk, err := base64.StdEncoding.DecodeString(er.MachinePublicKey); err == nil && len(pk) == ed25519.PublicKeySize {
+			r.machinePub = pk
+		}
+		resp := EnrollResponse{TenantID: r.tenant, Credential: r.credential, SubscriptionState: r.sub}
+		if r.credTTL > 0 {
+			resp.CredentialExpiresAt = clock.Format(r.now().Add(r.credTTL))
+		}
+		r.write(w, 200, resp)
+		return
+	}
+	if r.revoked {
+		r.write(w, 401, map[string]any{"code": "SYNC_CREDENTIAL_REVOKED"})
+		return
+	}
+	if q.URL.Path == "/sync/v1/credentials/renew" {
+		r.renew(w, q, bearer)
 		return
 	}
 	if bearer != r.credential {
 		r.write(w, 401, map[string]any{"code": "SYNC_AUTH_FAILED"})
+		return
+	}
+	if r.expired {
+		r.write(w, 401, map[string]any{"code": "SYNC_CREDENTIAL_EXPIRED"})
 		return
 	}
 	switch {
@@ -191,6 +222,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(func() { db.Close() })
 	ref := newRef(t)
 	e := &env{t: t, db: db, clk: clk, ref: ref, machine: ids.New(), dir: filepath.Join(dir, "creds")}
+	ref.now = clk.Now
 	if err := db.WithTx(ctx, func(tx *storage.Tx) error {
 		return tx.InsertMachine(ctx, &storage.Machine{ID: e.machine, Fingerprint: ids.New(), Status: "pending_enrollment"})
 	}); err != nil {
@@ -209,8 +241,9 @@ func (e *env) enroll() {
 	}
 	cred, _ := LoadCredential(e.dir)
 	e.cl.Credential = cred
+	key, _ := LoadMachineKey(e.dir)
 	e.s = &Syncer{DB: e.db, Client: e.cl, Policy: &policy.Manager{DB: e.db, MachineID: e.machine, CoreVersion: "1.2.0"}, MachineID: e.machine, CoreVersion: "1.2.0",
-		Jitter: func() float64 { return 0.5 }}
+		MachineKey: key, CredDir: e.dir, Jitter: func() float64 { return 0.5 }}
 }
 
 func (e *env) sync() (*Result, error) { return e.s.Once(ctx) }
@@ -717,5 +750,206 @@ func TestCredentialFileMode(t *testing.T) {
 	fi, err := os.Stat(filepath.Join(dir, credentialFile))
 	if err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v %v", fi.Mode(), err)
+	}
+}
+
+// renew serves /sync/v1/credentials/renew: the current (possibly expired)
+// credential plus a proof of possession of the enrolled machine key.
+func (r *refServer) renew(w http.ResponseWriter, q *http.Request, bearer string) {
+	var rr RenewRequest
+	_ = json.NewDecoder(q.Body).Decode(&rr)
+	sig, err := base64.StdEncoding.DecodeString(rr.Signature)
+	if bearer != r.credential || err != nil || r.machinePub == nil || r.nonces[rr.Nonce] ||
+		!ed25519.Verify(r.machinePub, RenewalInput(rr.MachineID, rr.IssuedAt, rr.Nonce), sig) {
+		r.write(w, 401, map[string]any{"code": "SYNC_AUTH_FAILED"})
+		return
+	}
+	r.nonces[rr.Nonce] = true
+	r.credSeq++
+	r.credential = "machine-cred-" + strconv.Itoa(r.credSeq)
+	r.expired = false
+	exp := clock.Format(r.now().Add(r.credTTL))
+	if r.badExpiry {
+		exp = "soon"
+	}
+	r.write(w, 200, RenewResponse{Credential: r.credential, ExpiresAt: exp})
+}
+
+func (e *env) renewals() int { return e.ref.calls["/sync/v1/credentials/renew"] }
+
+func TestCredentialRenewal(t *testing.T) {
+	e := newEnv(t)
+	e.ref.credTTL = time.Hour
+	e.enroll()
+	key, _ := LoadMachineKey(e.dir)
+	if key == nil || !key.Public().(ed25519.PublicKey).Equal(e.ref.machinePub) {
+		t.Fatal("the organization did not receive the machine's public key")
+	}
+	st := e.syncState()
+	if st.CredentialExpiresAt == nil || *st.CredentialExpiresAt != "2026-12-18T13:00:00.000Z" {
+		t.Fatalf("expiry %v", st.CredentialExpiresAt)
+	}
+	// Far from expiry: no renewal.
+	if _, err := e.sync(); err != nil || e.renewals() != 0 {
+		t.Fatalf("early renewal: %v %d", err, e.renewals())
+	}
+	// Inside the renewal window: renewed before anything else is sent.
+	e.clk.Advance(50 * time.Minute)
+	if _, err := e.sync(); err != nil || e.renewals() != 1 {
+		t.Fatalf("renewal: %v %d", err, e.renewals())
+	}
+	if c, _ := LoadCredential(e.dir); c != "machine-cred-1" || e.cl.Credential != "machine-cred-1" {
+		t.Fatalf("credential not replaced: %q %q", c, e.cl.Credential)
+	}
+	if st := e.syncState(); *st.CredentialExpiresAt != "2026-12-18T13:50:00.000Z" {
+		t.Fatalf("expiry after renewal %v", *st.CredentialExpiresAt)
+	}
+	evs, _ := e.db.Read().AuditEvents(ctx, storage.AuditFilter{Limit: 10, EventTypes: []string{EventCredentialRenewed}})
+	if len(evs) != 1 {
+		t.Fatalf("renewal audit %d", len(evs))
+	}
+	// The service says expired although the local clock disagrees: renew once
+	// and finish the same cycle.
+	e.ref.expired = true
+	e.clk.Advance(time.Minute)
+	if _, err := e.sync(); err != nil || e.renewals() != 2 || e.cl.Credential != "machine-cred-2" {
+		t.Fatalf("expired-by-service: %v %d %q", err, e.renewals(), e.cl.Credential)
+	}
+}
+
+func TestRenewalRequiresTheMachineKey(t *testing.T) {
+	e := newEnv(t)
+	e.ref.credTTL = time.Hour
+	e.enroll()
+	e.clk.Advance(55 * time.Minute)
+	// A copied credential on another machine has the wrong key: renewal is refused,
+	// nothing is replaced, and the failure is audited.
+	_, other, _ := ed25519.GenerateKey(rand.Reader)
+	e.s.MachineKey = other
+	if _, err := e.sync(); errs.CodeOf(err) != errs.SyncAuthFailed {
+		t.Fatalf("wrong key renewed: %v", err)
+	}
+	if c, _ := LoadCredential(e.dir); c != "machine-cred" {
+		t.Fatalf("credential replaced: %q", c)
+	}
+	evs, _ := e.db.Read().AuditEvents(ctx, storage.AuditFilter{Limit: 10, EventTypes: []string{EventCredentialRenewFailed}})
+	if len(evs) != 1 {
+		t.Fatalf("failure audit %d", len(evs))
+	}
+	// No key at all: cannot renew.
+	e.s.MachineKey = nil
+	e.clk.Advance(2 * time.Hour)
+	if _, err := e.sync(); errs.CodeOf(err) != errs.SyncAuthFailed {
+		t.Fatalf("no key: %v", err)
+	}
+	if e.renewals() != 1 {
+		t.Fatalf("a request was sent without a key: %d", e.renewals())
+	}
+}
+
+func TestRevokedCredentialIsNotRenewed(t *testing.T) {
+	e := newEnv(t)
+	e.ref.credTTL = time.Hour
+	e.enroll()
+	e.ref.revoked = true
+	if _, err := e.sync(); errs.CodeOf(err) != errs.SyncAuthFailed {
+		t.Fatalf("revoked: %v", err)
+	}
+	if st := e.syncState(); st.LastRemoteCode == nil || *st.LastRemoteCode != "SYNC_CREDENTIAL_REVOKED" {
+		t.Fatalf("remote code %+v", st)
+	}
+	if e.renewals() != 0 {
+		t.Fatal("a revoked credential was sent for renewal as if it were merely expired")
+	}
+	// Once the service has said revoked, an expiring credential is not sent for renewal.
+	e.clk.Advance(2 * time.Hour)
+	if _, err := e.sync(); errs.CodeOf(err) == "" || e.renewals() != 0 {
+		t.Fatalf("renewal attempted for a revoked machine: %v %d", err, e.renewals())
+	}
+	// The distinction survives for operators; success clears it.
+	e.ref.revoked = false
+	e.clk.Advance(time.Hour)
+	if _, err := e.sync(); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.syncState(); st.LastRemoteCode != nil {
+		t.Fatalf("remote code not cleared: %v", *st.LastRemoteCode)
+	}
+}
+
+func TestMachineKeyFile(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "d")
+	if k, err := LoadMachineKey(dir); k != nil || err != nil {
+		t.Fatalf("missing: %v %v", k, err)
+	}
+	k1, err := LoadOrCreateMachineKey(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k2, err := LoadOrCreateMachineKey(dir)
+	if err != nil || !k1.Equal(k2) {
+		t.Fatalf("key changed between loads: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, machineKeyFile), []byte("short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadMachineKey(dir); err == nil {
+		t.Fatal("damaged key accepted")
+	}
+	if runtime.GOOS != "windows" {
+		_ = os.Remove(filepath.Join(dir, machineKeyFile))
+		LoadOrCreateMachineKey(dir)
+		if fi, err := os.Stat(filepath.Join(dir, machineKeyFile)); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("mode %v %v", fi.Mode(), err)
+		}
+	}
+}
+
+func TestEnrollRejectsBadCredentialExpiry(t *testing.T) {
+	e := newEnv(t)
+	e.ref.credTTL = 0
+	// A service that reports a malformed expiry is not trusted.
+	e.cl.HTTP = &http.Client{Transport: roundTripper(func(r *http.Request) (*http.Response, error) {
+		body := `{"tenant_id":"` + e.ref.tenant + `","credential":"c","credential_expires_at":"tomorrow"}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+	})}
+	if err := Enroll(ctx, e.db, e.cl, e.machine, "1.2.0", e.inv, e.dir); errs.CodeOf(err) != errs.SyncEnrollment {
+		t.Fatalf("bad expiry: %v", err)
+	}
+	if ps := e.policyState(); ps.OrganizationID != nil {
+		t.Fatal("enrolled with a malformed expiry")
+	}
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestRenewalWithMalformedExpiryIsRejected(t *testing.T) {
+	e := newEnv(t)
+	e.ref.credTTL = time.Hour
+	e.enroll()
+	e.ref.badExpiry = true
+	e.clk.Advance(55 * time.Minute)
+	if _, err := e.sync(); errs.CodeOf(err) != errs.SyncUnavailable {
+		t.Fatalf("malformed expiry accepted: %v", err)
+	}
+	if c, _ := LoadCredential(e.dir); c != "machine-cred" {
+		t.Fatalf("credential replaced by an unusable renewal: %q", c)
+	}
+}
+
+func TestEnrollmentStoresRecoveryKeys(t *testing.T) {
+	e := newEnv(t)
+	rpub, _, _ := ed25519.GenerateKey(rand.Reader)
+	e.inv.RecoveryKeys = []PolicyKey{{KeyID: "rec-1", PublicKey: base64.StdEncoding.EncodeToString(rpub), ValidFrom: "2026-01-01T00:00:00.000Z"}}
+	e.enroll()
+	as, _ := e.db.Read().TrustAnchorsByKey(ctx, "rec-1")
+	if len(as) != 1 || policy.RoleOf(&as[0]) != policy.RoleRecovery {
+		t.Fatalf("recovery anchor %+v", as)
+	}
+	as, _ = e.db.Read().TrustAnchorsByKey(ctx, "org-key-1")
+	if len(as) != 1 || policy.RoleOf(&as[0]) != policy.RolePolicy {
+		t.Fatalf("policy anchor %+v", as)
 	}
 }

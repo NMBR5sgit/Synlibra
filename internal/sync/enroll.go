@@ -18,6 +18,7 @@ import (
 	"github.com/NMBR5sgit/Synlibra/internal/clock"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/policy"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
 )
 
@@ -41,6 +42,9 @@ type Invite struct {
 	Token        string      `json:"token"`
 	ExpiresAt    string      `json:"expires_at"`
 	PolicyKeys   []PolicyKey `json:"policy_keys"`
+	// RecoveryKeys are independent keys that may rotate or revoke policy keys
+	// (never change policy), for the case where a policy key is compromised.
+	RecoveryKeys []PolicyKey `json:"recovery_keys"`
 }
 
 func bad(msg string) error { return errs.New(errs.SyncEnrollment, msg) }
@@ -81,8 +85,11 @@ func ParseInvite(value string, now time.Time) (*Invite, error) {
 	if len(inv.PolicyKeys) == 0 || len(inv.PolicyKeys) > 16 {
 		return nil, bad("The enrollment invitation carries no organization policy key.")
 	}
+	if len(inv.RecoveryKeys) > 4 {
+		return nil, bad("The enrollment invitation carries too many recovery keys.")
+	}
 	seen := map[string]bool{}
-	for _, k := range inv.PolicyKeys {
+	for _, k := range append(append([]PolicyKey(nil), inv.PolicyKeys...), inv.RecoveryKeys...) {
 		pub, err := base64.StdEncoding.DecodeString(k.PublicKey)
 		_, verr := clock.ParseStrict(k.ValidFrom)
 		if err != nil || len(pub) != ed25519.PublicKeySize || verr != nil || k.KeyID == "" || len(k.KeyID) > 128 || seen[k.KeyID] {
@@ -127,10 +134,22 @@ func Enroll(ctx context.Context, db *storage.DB, c *Client, machineID, coreVersi
 		auditEnroll(ctx, db, machineID, EventEnrollRejected, "denied", map[string]any{"reason": "different_organization"})
 		return bad("This installation is already enrolled in a different organization.")
 	}
-	resp, err := c.Enroll(ctx, EnrollRequest{InvitationID: inv.InvitationID, Token: inv.Token, MachineID: machineID, CoreVersion: coreVersion})
+	key, err := LoadOrCreateMachineKey(credDir)
+	if err != nil {
+		return err
+	}
+	resp, err := c.Enroll(ctx, EnrollRequest{InvitationID: inv.InvitationID, Token: inv.Token, MachineID: machineID, CoreVersion: coreVersion,
+		MachinePublicKey: base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey))})
 	if err != nil {
 		auditEnroll(ctx, db, machineID, EventEnrollRejected, "failed", map[string]any{"code": string(errs.CodeOf(err))})
 		return err
+	}
+	var credExp *string
+	if resp.CredentialExpiresAt != "" {
+		if _, err := clock.ParseStrict(resp.CredentialExpiresAt); err != nil {
+			return bad("The organization service answered with an invalid credential expiry.")
+		}
+		credExp = &resp.CredentialExpiresAt
 	}
 	if resp.TenantID != inv.TenantID || resp.Credential == "" {
 		auditEnroll(ctx, db, machineID, EventEnrollRejected, "denied", map[string]any{"reason": "tenant_mismatch"})
@@ -141,7 +160,18 @@ func Enroll(ctx context.Context, db *storage.DB, c *Client, machineID, coreVersi
 	}
 	return db.WithTx(ctx, func(tx *storage.Tx) error {
 		org := inv.TenantID
+		type keyRole struct {
+			PolicyKey
+			role string
+		}
+		var keys []keyRole
 		for _, k := range inv.PolicyKeys {
+			keys = append(keys, keyRole{k, policy.RolePolicy})
+		}
+		for _, k := range inv.RecoveryKeys {
+			keys = append(keys, keyRole{k, policy.RoleRecovery})
+		}
+		for _, k := range keys {
 			anchors, err := tx.Q.TrustAnchorsByKey(ctx, k.KeyID)
 			if err != nil {
 				return err
@@ -154,8 +184,13 @@ func Enroll(ctx context.Context, db *storage.DB, c *Client, machineID, coreVersi
 				continue
 			}
 			pub, _ := base64.StdEncoding.DecodeString(k.PublicKey)
-			if err := tx.InsertTrustAnchor(ctx, &storage.TrustAnchor{ID: ids.New(), OrganizationID: &org, Kind: "organization_policy", KeyID: k.KeyID,
-				Algorithm: "Ed25519", PublicKey: pub, Status: "active", ValidFrom: k.ValidFrom}); err != nil {
+			a := &storage.TrustAnchor{ID: ids.New(), OrganizationID: &org, Kind: "organization_policy", KeyID: k.KeyID,
+				Algorithm: "Ed25519", PublicKey: pub, Status: "active", ValidFrom: k.ValidFrom}
+			if k.role == policy.RoleRecovery {
+				rr := policy.RoleRecovery
+				a.PublisherID = &rr
+			}
+			if err := tx.InsertTrustAnchor(ctx, a); err != nil {
 				return err
 			}
 		}
@@ -179,6 +214,7 @@ func Enroll(ctx context.Context, db *storage.DB, c *Client, machineID, coreVersi
 		}
 		u := inv.SyncURL
 		ss.SyncURL = &u
+		ss.CredentialExpiresAt = credExp
 		if resp.SubscriptionState != "" {
 			ss.SubscriptionState = resp.SubscriptionState
 		}
@@ -187,7 +223,7 @@ func Enroll(ctx context.Context, db *storage.DB, c *Client, machineID, coreVersi
 		}
 		tt := "organization"
 		return tx.AppendAudit(ctx, &storage.AuditEvent{ID: ids.New(), MachineID: &machineID, EventType: EventEnrolled, TargetType: &tt, TargetID: &org,
-			Result: "success", Details: map[string]any{"invitation_id": inv.InvitationID, "policy_keys": len(inv.PolicyKeys)}})
+			Result: "success", Details: map[string]any{"invitation_id": inv.InvitationID, "policy_keys": len(inv.PolicyKeys), "recovery_keys": len(inv.RecoveryKeys)}})
 	})
 }
 

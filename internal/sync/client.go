@@ -21,12 +21,16 @@ type EnrollRequest struct {
 	Token        string `json:"token"`
 	MachineID    string `json:"machine_id"`
 	CoreVersion  string `json:"core_version"`
+	// MachinePublicKey is the Ed25519 key (base64) whose private half never
+	// leaves this machine; later renewals prove possession of it.
+	MachinePublicKey string `json:"machine_public_key"`
 }
 
 type EnrollResponse struct {
-	TenantID          string `json:"tenant_id"`
-	Credential        string `json:"credential"`
-	SubscriptionState string `json:"subscription_state"`
+	TenantID            string `json:"tenant_id"`
+	Credential          string `json:"credential"`
+	CredentialExpiresAt string `json:"credential_expires_at"`
+	SubscriptionState   string `json:"subscription_state"`
 }
 
 // LatestPolicy is the /sync/v1/policy/latest answer.

@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"math/rand/v2"
@@ -39,6 +40,10 @@ type Syncer struct {
 	Policy      *policy.Manager
 	MachineID   string
 	CoreVersion string
+	// MachineKey proves possession when renewing the credential; CredDir is
+	// where the renewed credential is stored.
+	MachineKey ed25519.PrivateKey
+	CredDir    string
 	// Jitter returns a value in [0,1); nil uses math/rand.
 	Jitter func() float64
 }
@@ -97,7 +102,19 @@ func (s *Syncer) Once(ctx context.Context) (*Result, error) {
 	if st.SubscriptionState == SubTerminated {
 		return res, nil
 	}
-	err = s.cycle(ctx, st, ps, res)
+	err = s.renewIfDue(ctx, st)
+	if err == nil {
+		err = s.cycle(ctx, st, ps, res)
+		// An expired credential is recoverable with proof of key possession;
+		// a revoked one is not, and is never retried as if it were.
+		if errs.CodeOf(err) == errs.SyncAuthFailed && remoteCode(err) == "SYNC_CREDENTIAL_EXPIRED" {
+			if rerr := s.renew(ctx); rerr != nil {
+				err = rerr
+			} else {
+				err = s.cycle(ctx, st, ps, res)
+			}
+		}
+	}
 	if ferr := s.finish(ctx, res, err); ferr != nil && err == nil {
 		err = ferr
 	}
@@ -261,11 +278,14 @@ func (s *Syncer) finish(ctx context.Context, res *Result, cause error) error {
 		}
 		if cause == nil {
 			t := clock.Format(now)
-			cur.LastSyncAt, cur.LastErrorCode, cur.ConsecutiveFailures, cur.NextAttemptAt = &t, nil, 0, nil
+			cur.LastSyncAt, cur.LastErrorCode, cur.LastRemoteCode, cur.ConsecutiveFailures, cur.NextAttemptAt = &t, nil, nil, 0, nil
 			return tx.PutSyncState(ctx, cur)
 		}
 		code := string(errs.CodeOf(cause))
 		cur.LastErrorCode = &code
+		if rc := remoteCode(cause); rc != "" {
+			cur.LastRemoteCode = &rc
+		}
 		// Only transport-class failures back off; a refused credential is
 		// not cured by retrying quickly either, so it backs off too.
 		cur.ConsecutiveFailures++
