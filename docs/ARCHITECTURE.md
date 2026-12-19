@@ -77,6 +77,7 @@ internal/
   config        config load/validate/defaults
   logging       slog setup + redaction
   platform      OS paths, process lock
+  features      canonical Core feature identifiers (pinned against the API's advertised set)
   storage       SQLite open, PRAGMAs, migrations, tx helper, integrity checks
   storage/blobs content-addressed blob store
   identity      principals, memberships, machines, agent instances, peer identity

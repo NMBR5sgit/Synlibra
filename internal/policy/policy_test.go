@@ -714,6 +714,64 @@ func TestTrustUpdateLimitsAndRoleMatch(t *testing.T) {
 	wantReject(t, e.applySigned(k1, 2, 1, upd("revoke", "rec-1", RolePolicy)), errs.PolicyInvalid, ReasonTrustUpdate)
 }
 
+func TestPackagePublisherKeys(t *testing.T) {
+	e := newEnv(t)
+	k1 := testKey{"org-key-1", nil, e.priv}
+	pk := newKey("pkg-key-1")
+	pk2 := newKey("pkg-key-2")
+	rec := newKey("rec-1")
+	org, r := e.tenant, RoleRecovery
+	e.tx(func(tx *storage.Tx) error {
+		return tx.InsertTrustAnchor(ctx, &storage.TrustAnchor{ID: ids.New(), OrganizationID: &org, Kind: "organization_policy", KeyID: rec.id, Algorithm: "Ed25519",
+			PublicKey: rec.pub, PublisherID: &r, Status: "active", ValidFrom: "2026-01-01T00:00:00.000Z"})
+	})
+	// A policy key adds a package publisher key.
+	if err := e.applySigned(k1, 1, 0, pk.add(RolePackage)); err != nil {
+		t.Fatal(err)
+	}
+	as, _ := e.db.Read().TrustAnchorsByKey(ctx, "pkg-key-1")
+	if len(as) != 1 || as[0].Kind != "package_publisher" || RoleOf(&as[0]) != RolePackage {
+		t.Fatalf("package anchor %+v", as)
+	}
+	// A package key can never sign a policy bundle.
+	wantReject(t, e.applySigned(pk, 2, 1), errs.PolicyInvalidSignature, ReasonKeyUntrusted)
+	// Only a policy key manages package keys: a recovery key cannot revoke one.
+	wantReject(t, e.applySigned(rec, 2, 1, upd("revoke", "pkg-key-1", RolePackage)), errs.PolicyInvalid, ReasonTrustUpdate)
+	// A package key does not count as a usable policy key: the last policy key
+	// still cannot be revoked while package keys remain.
+	wantReject(t, e.applySigned(k1, 2, 1, upd("revoke", "org-key-1", RolePolicy)), errs.PolicyInvalid, ReasonTrustUpdate)
+	// With a second policy key present, rotation works; the package key is
+	// retired with a matching role and cannot be addressed as another role.
+	k2 := newKey("org-key-2")
+	if err := e.applySigned(k1, 2, 1, k2.add(RolePolicy)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.applySigned(k2, 3, 2, upd("retire", "pkg-key-1", RolePackage), upd("revoke", "org-key-1", RolePolicy)); err != nil {
+		t.Fatal(err)
+	}
+	if e.anchorStatus("pkg-key-1") != "retired" || e.anchorStatus("org-key-1") != "revoked" {
+		t.Fatal("rotation not applied")
+	}
+	// A retired package key can still be revoked (retirement is not final),
+	// but it cannot be addressed as another role, and its identifier is never
+	// reused.
+	if err := e.applySigned(k2, 4, 3, upd("revoke", "pkg-key-1", RolePackage)); err != nil {
+		t.Fatal(err)
+	}
+	if e.anchorStatus("pkg-key-1") != "revoked" {
+		t.Fatal("revocation not applied")
+	}
+	wantReject(t, e.applySigned(k2, 5, 4, upd("revoke", "pkg-key-1", RolePolicy)), errs.PolicyInvalid, ReasonTrustUpdate)
+	wantReject(t, e.applySigned(k2, 5, 4, pk.add(RolePackage)), errs.PolicyInvalid, ReasonTrustUpdate)
+	// A new package key can be added.
+	if err := e.applySigned(k2, 5, 4, pk2.add(RolePackage)); err != nil {
+		t.Fatal(err)
+	}
+	if as, _ := e.db.Read().TrustAnchorsByKey(ctx, "pkg-key-2"); len(as) != 1 || as[0].Kind != "package_publisher" || as[0].Status != "active" {
+		t.Fatalf("second package anchor %+v", as)
+	}
+}
+
 func TestProtectedAntiRollbackCommitted(t *testing.T) {
 	dir := t.TempDir()
 	e := newEnv(t)

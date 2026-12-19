@@ -1,20 +1,28 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/NMBR5sgit/Synlibra/internal/canonjson"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
+	"github.com/NMBR5sgit/Synlibra/internal/packages"
+	"github.com/NMBR5sgit/Synlibra/internal/policy"
+	"github.com/NMBR5sgit/Synlibra/internal/resources"
 	orgsync "github.com/NMBR5sgit/Synlibra/internal/sync"
 )
 
@@ -82,5 +90,303 @@ func TestEnrollAndSyncEndToEnd(t *testing.T) {
 	}
 	if _, err := inst.Syncer(ctx, "1.2.0", nil); errs.CodeOf(err) != errs.SyncAuthFailed {
 		t.Fatalf("missing credential: %v", err)
+	}
+}
+
+// --- organization package install (R-25) ---
+
+const orgStamp = "2026-12-18T12:00:00.000Z"
+
+// orgFactDoc is a minimal resource document for the organization package
+// fixtures: one fact resource with no dependencies or attachments.
+const orgFactDoc = `{"format":"synlibra.resource","format_version":"1.0.0","resource":{"type":"fact","name":"Org fact",
+	"description":"A concise description.","version":"1.0.0","publisher":{"id":"org.publisher","name":"Org Publisher"},
+	"tags":["org"],"license":{"spdx":"MIT","url":null},
+	"compatibility":{"minimum_core_version":"1.0.0","maximum_core_version":null,"required_features":[]}},
+	"dependencies":[],"attachments":[],"payload":{"fact":{"fact_id":"example.product.default_timeout","value":30,"value_type":"integer","unit":"seconds",
+	"description":"Default timeout.","validity":{"effective_from":null,"effective_until":null}}}}`
+
+// buildOrgPackage builds one signed organization package containing a single
+// fact resource with the given identifier, through the production builder
+// (the same code paths a Dashboard publisher uses).
+func buildOrgPackage(t *testing.T, keyID string, priv ed25519.PrivateKey, resID string, sign bool) []byte {
+	t.Helper()
+	raw, err := canonjson.Decode([]byte(orgFactDoc), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revID := ids.New()
+	full := resources.Render(raw.(map[string]any), resources.Managed{ID: resID, RevisionID: revID, RevisionSequence: 1, CreatedAt: orgStamp, UpdatedAt: orgStamp})
+	b, err := canonjson.Marshal(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "resources/" + resID + "/resource.json"
+	bf := packages.BytesFile(path, packages.RoleResource, b)
+	m, d, err := packages.BuildManifest(packages.PackageInfo{ID: ids.New(), Name: "Org package", Version: "1.0.0", CreatedAt: orgStamp,
+		Publisher: packages.Publisher{ID: "org.publisher", Name: "Org Publisher"}, MinimumCoreVersion: "1.0.0", RequiredFeatures: []string{}},
+		[]packages.ResourceEntry{{ResourceID: resID, RevisionID: revID, Path: path, SHA256: bf.SHA256}},
+		[]packages.BuildFile{bf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sig []byte
+	if sign {
+		if sig, err = (&packages.Signer{KeyID: keyID, PublisherID: "org.publisher", PublisherName: "Org Publisher", Key: priv}).Sign(m, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	if err := packages.WriteArchive(&buf, m, sig, []packages.BuildFile{bf}); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// orgBundleDoc is a minimal valid policy bundle document that introduces the
+// organization's package publisher key and lists the packages it carries.
+func orgBundleDoc(tenant, signingKeyID string, seq, prev int64, packages []any, trustUpdates []any) map[string]any {
+	return map[string]any{
+		"format": policy.Format, "format_version": policy.FormatVersion, "policy_bundle_id": ids.New(), "tenant_id": tenant,
+		"sequence": seq, "previous_sequence": prev, "issued_at": "2020-06-01T00:00:00.000Z", "not_before": "2020-06-01T00:00:00.000Z",
+		"expires_at": nil, "minimum_core_version": "1.0.0", "signing_key_id": signingKeyID,
+		"scope": map[string]any{"machine_ids": []any{}, "team_ids": []any{}, "employee_ids": []any{}},
+		"policy": map[string]any{"mandatory_resources": []any{}, "resource_restrictions": []any{}, "storage_restrictions": []any{}, "client_restrictions": []any{},
+			"enforcement_settings": map[string]any{}, "acknowledgment_requirements": []any{},
+			"freshness": map[string]any{"maximum_offline_duration_seconds": 3600, "behavior_after_expiration": "require_reconnection"}},
+		"resource_payloads": []any{}, "resource_packages": packages, "trust_updates": trustUpdates,
+		"integrity": map[string]any{"algorithm": "sha256"},
+	}
+}
+
+// TestOrgPackageInstallCycle drives the full organization package flow (R-25):
+// a bundle introduces the package publisher key and lists the package; the
+// sync cycle fetches it, verifies it, installs it as organization content with
+// its original identifier, and a second cycle does not reinstall it.
+func TestOrgPackageInstallCycle(t *testing.T) {
+	ctx := context.Background()
+	cfg := testConfig(t)
+	inst, err := Open(ctx, cfg, OpenOptions{Init: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+
+	policyPub, policyPriv, _ := ed25519.GenerateKey(rand.Reader)
+	pkgPub, pkgPriv, _ := ed25519.GenerateKey(rand.Reader)
+	tenant, resID := ids.New(), ids.New()
+	archive := buildOrgPackage(t, "pkg-key-1", pkgPriv, resID, true)
+	sum := sha256.Sum256(archive)
+	pkgSHA := hex.EncodeToString(sum[:])
+
+	doc := orgBundleDoc(tenant, "org-key-1", 1, 0,
+		[]any{map[string]any{"sha256": pkgSHA, "size": int64(len(archive))}},
+		[]any{map[string]any{"action": "add", "key_id": "pkg-key-1", "role": "package",
+			"public_key": base64.StdEncoding.EncodeToString(pkgPub), "valid_from": "2020-01-01T00:00:00.000Z", "valid_until": nil}})
+	bundleRaw, bundleSig, err := policy.Issue(policyPriv, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundleID := doc["policy_bundle_id"].(string)
+
+	var pkgHits int64
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/sync/v1/enroll":
+			_ = json.NewEncoder(w).Encode(map[string]any{"tenant_id": tenant, "credential": "cred-1", "subscription_state": "active"})
+		case "/sync/v1/policy/latest":
+			_ = json.NewEncoder(w).Encode(map[string]any{"sequence": 1, "policy_bundle_id": bundleID, "subscription_state": "active"})
+		case "/sync/v1/policy/" + bundleID:
+			_ = json.NewEncoder(w).Encode(map[string]any{"bundle": json.RawMessage(bundleRaw), "signature": bundleSig})
+		case "/sync/v1/packages/" + pkgSHA:
+			atomic.AddInt64(&pkgHits, 1)
+			_, _ = w.Write(archive)
+		case "/sync/v1/audit/batch":
+			var b orgsync.AuditBatch
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			_ = json.NewEncoder(w).Encode(map[string]any{"batch_id": b.BatchID, "highest_contiguous_sequence": b.LastSequence, "durably_stored": true})
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]any{"subscription_state": "active"})
+		}
+	}))
+	defer srv.Close()
+
+	inv := &orgsync.Invite{InvitationID: ids.New(), TenantID: tenant, SyncURL: srv.URL, Token: "t", ExpiresAt: "2099-01-01T00:00:00.000Z",
+		PolicyKeys: []orgsync.PolicyKey{{KeyID: "org-key-1", PublicKey: base64.StdEncoding.EncodeToString(policyPub), ValidFrom: "2020-01-01T00:00:00.000Z"}}}
+	value, _ := orgsync.EncodeInvite(inv)
+	if err := inst.Enroll(ctx, value, "1.2.0", srv.Client()); err != nil {
+		t.Fatal(err)
+	}
+	s, err := inst.Syncer(ctx, "1.2.0", srv.Client())
+	if err != nil || s == nil {
+		t.Fatalf("syncer: %v %v", s, err)
+	}
+	res, err := s.Once(ctx)
+	if err != nil {
+		t.Fatalf("cycle: %v", err)
+	}
+	if res.PackageError != "" {
+		t.Fatalf("package advisory error: %s", res.PackageError)
+	}
+	if pkgHits != 1 {
+		t.Fatalf("package fetched %d times", pkgHits)
+	}
+	// The publisher key is a package_publisher anchor, bound to the tenant.
+	as, _ := inst.DB.Read().TrustAnchorsByKey(ctx, "pkg-key-1")
+	if len(as) != 1 || as[0].Kind != "package_publisher" || as[0].Status != "active" || as[0].OrganizationID == nil || *as[0].OrganizationID != tenant {
+		t.Fatalf("package anchor %+v", as)
+	}
+	// The resource is installed under its original identifier, in the
+	// organization scope, active and organization_trusted.
+	r, err := inst.DB.Read().GetResource(ctx, resID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r == nil {
+		t.Fatal("resource not installed")
+	}
+	if r.Scope != "organization" || r.OrganizationID == nil || *r.OrganizationID != tenant {
+		t.Fatalf("resource scope %+v", r)
+	}
+	if r.LifecycleState != "active" || r.TrustLevel != "organization_trusted" {
+		t.Fatalf("resource state %s %s", r.LifecycleState, r.TrustLevel)
+	}
+	j, err := inst.DB.Read().CommittedImportByPackageHash(ctx, pkgSHA)
+	if err != nil || j == nil || j.Status != "committed" {
+		t.Fatalf("import job %+v %v", j, err)
+	}
+	// A second cycle does not fetch or install the same package again.
+	res2, err := s.Once(ctx)
+	if err != nil {
+		t.Fatalf("second cycle: %v", err)
+	}
+	if res2.PackageError != "" {
+		t.Fatalf("second cycle package advisory: %s", res2.PackageError)
+	}
+	if pkgHits != 1 {
+		t.Fatalf("second cycle re-fetched the package: %d hits", pkgHits)
+	}
+	if j2, _ := inst.DB.Read().CommittedImportByPackageHash(ctx, pkgSHA); j2 == nil || j2.ID != j.ID {
+		t.Fatalf("second cycle created another import job: %+v", j2)
+	}
+}
+
+// TestOrgPackageInstallRefusals proves the R-25 guarantees: a package whose
+// bytes do not match the declared digest is never installed, and neither is a
+// package that carries no trusted signature. Both are advisory: the cycle
+// completes (policy, audit and heartbeat keep flowing) and the installation
+// keeps no trace of the refused package.
+func TestOrgPackageInstallRefusals(t *testing.T) {
+	ctx := context.Background()
+	cfg := testConfig(t)
+	inst, err := Open(ctx, cfg, OpenOptions{Init: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+
+	policyPub, policyPriv, _ := ed25519.GenerateKey(rand.Reader)
+	_, pkgPriv, _ := ed25519.GenerateKey(rand.Reader)
+	tenant := ids.New()
+	resA, resB := ids.New(), ids.New()
+	archiveA := buildOrgPackage(t, "pkg-key-1", pkgPriv, resA, true)  // served corrupt
+	archiveB := buildOrgPackage(t, "pkg-key-1", pkgPriv, resB, false) // unsigned
+	sumA := sha256.Sum256(archiveA)
+	shaA := hex.EncodeToString(sumA[:])
+	sumB := sha256.Sum256(archiveB)
+	shaB := hex.EncodeToString(sumB[:])
+
+	doc1 := orgBundleDoc(tenant, "org-key-1", 1, 0,
+		[]any{map[string]any{"sha256": shaA, "size": int64(len(archiveA))}},
+		[]any{map[string]any{"action": "add", "key_id": "pkg-key-1", "role": "package",
+			"public_key": base64.StdEncoding.EncodeToString(pkgPriv.Public().(ed25519.PublicKey)), "valid_from": "2020-01-01T00:00:00.000Z", "valid_until": nil}})
+	raw1, sig1, err := policy.Issue(policyPriv, doc1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id1 := doc1["policy_bundle_id"].(string)
+	doc2 := orgBundleDoc(tenant, "org-key-1", 2, 1,
+		[]any{map[string]any{"sha256": shaB, "size": int64(len(archiveB))}}, nil)
+	raw2, sig2, err := policy.Issue(policyPriv, doc2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id2 := doc2["policy_bundle_id"].(string)
+
+	var cycles int64
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/sync/v1/enroll":
+			_ = json.NewEncoder(w).Encode(map[string]any{"tenant_id": tenant, "credential": "cred-1", "subscription_state": "active"})
+		case "/sync/v1/policy/latest":
+			if atomic.AddInt64(&cycles, 1) == 1 {
+				_ = json.NewEncoder(w).Encode(map[string]any{"sequence": 1, "policy_bundle_id": id1, "subscription_state": "active"})
+			} else {
+				_ = json.NewEncoder(w).Encode(map[string]any{"sequence": 2, "policy_bundle_id": id2, "subscription_state": "active"})
+			}
+		case "/sync/v1/policy/" + id1:
+			_ = json.NewEncoder(w).Encode(map[string]any{"bundle": json.RawMessage(raw1), "signature": sig1})
+		case "/sync/v1/policy/" + id2:
+			_ = json.NewEncoder(w).Encode(map[string]any{"bundle": json.RawMessage(raw2), "signature": sig2})
+		case "/sync/v1/packages/" + shaA:
+			// Corrupt: the same length, but the last byte differs, so the
+			// digest cannot match.
+			bad := append([]byte(nil), archiveA...)
+			bad[len(bad)-1] ^= 0xff
+			_, _ = w.Write(bad)
+		case "/sync/v1/packages/" + shaB:
+			_, _ = w.Write(archiveB)
+		case "/sync/v1/audit/batch":
+			var b orgsync.AuditBatch
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			_ = json.NewEncoder(w).Encode(map[string]any{"batch_id": b.BatchID, "highest_contiguous_sequence": b.LastSequence, "durably_stored": true})
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]any{"subscription_state": "active"})
+		}
+	}))
+	defer srv.Close()
+
+	inv := &orgsync.Invite{InvitationID: ids.New(), TenantID: tenant, SyncURL: srv.URL, Token: "t", ExpiresAt: "2099-01-01T00:00:00.000Z",
+		PolicyKeys: []orgsync.PolicyKey{{KeyID: "org-key-1", PublicKey: base64.StdEncoding.EncodeToString(policyPub), ValidFrom: "2020-01-01T00:00:00.000Z"}}}
+	value, _ := orgsync.EncodeInvite(inv)
+	if err := inst.Enroll(ctx, value, "1.2.0", srv.Client()); err != nil {
+		t.Fatal(err)
+	}
+	s, err := inst.Syncer(ctx, "1.2.0", srv.Client())
+	if err != nil || s == nil {
+		t.Fatalf("syncer: %v %v", s, err)
+	}
+	// Cycle 1: the bundle lists package A, but the vault serves corrupt bytes
+	// for it. The fetcher must reject them before anything is installed, and
+	// the cycle must still complete.
+	res1, err := s.Once(ctx)
+	if err != nil {
+		t.Fatalf("cycle 1: %v", err)
+	}
+	if res1.PackageError != string(errs.PackageInvalid) {
+		t.Fatalf("cycle 1 package advisory: %q", res1.PackageError)
+	}
+	if ra, _ := inst.DB.Read().GetResource(ctx, resA); ra != nil {
+		t.Fatal("corrupt package was installed")
+	}
+	if j, _ := inst.DB.Read().CommittedImportByPackageHash(ctx, shaA); j != nil {
+		t.Fatal("corrupt package left an import job")
+	}
+	// Cycle 2: package B is valid content but carries no signature, so the
+	// trusted requirement refuses it the same way.
+	res2, err := s.Once(ctx)
+	if err != nil {
+		t.Fatalf("cycle 2: %v", err)
+	}
+	if res2.PackageError != string(errs.PackageUntrusted) {
+		t.Fatalf("cycle 2 package advisory: %q", res2.PackageError)
+	}
+	if rb, _ := inst.DB.Read().GetResource(ctx, resB); rb != nil {
+		t.Fatal("untrusted package was installed")
+	}
+	if j, _ := inst.DB.Read().CommittedImportByPackageHash(ctx, shaB); j != nil {
+		t.Fatal("untrusted package left an import job")
 	}
 }

@@ -2,14 +2,21 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"regexp"
 	"time"
 
+	"github.com/NMBR5sgit/Synlibra/internal/authorization"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/features"
+	"github.com/NMBR5sgit/Synlibra/internal/packages"
 	"github.com/NMBR5sgit/Synlibra/internal/policy"
+	"github.com/NMBR5sgit/Synlibra/internal/resources"
 	"github.com/NMBR5sgit/Synlibra/internal/storage"
-	"github.com/NMBR5sgit/Synlibra/internal/storage/blobs"
 	orgsync "github.com/NMBR5sgit/Synlibra/internal/sync"
+	"github.com/NMBR5sgit/Synlibra/internal/transfers"
 )
 
 // DefaultSyncInterval is how often an enrolled Core synchronizes while
@@ -65,8 +72,14 @@ func (i *Instance) Syncer(ctx context.Context, coreVersion string, httpc *http.C
 	if err != nil {
 		return nil, err
 	}
+	// The organization sync installs packages through the same services the
+	// API exposes, so an org package is held to exactly the import rules a
+	// user import is (R-25).
+	res := resources.NewService(i.Authz, features.List)
+	xfer := transfers.New(i.DB, i.Blobs, i.Authz)
+	pkg := packages.New(i.DB, i.Blobs, res, xfer)
 	return &orgsync.Syncer{DB: i.DB, Client: c, MachineID: i.Identity.MachineID, CoreVersion: coreVersion, MachineKey: key, CredDir: i.Config.DataDir,
-		Packages: &packageFetcher{db: i.DB, blobs: i.Blobs, coreVersion: coreVersion},
+		Packages: &packageFetcher{client: c, db: i.DB, xfer: xfer, pkg: pkg, sysID: i.Identity.SystemPrincipalID, machineID: i.Identity.MachineID},
 		Policy: &policy.Manager{DB: i.DB, MachineID: i.Identity.MachineID, CoreVersion: coreVersion,
 			ProtectedDir: i.Config.DataDir}}, nil
 }
@@ -102,20 +115,91 @@ func (i *Instance) SyncLoop(ctx context.Context, coreVersion string, interval ti
 	}
 }
 
-// packageFetcher implements orgsync.PackageFetcher: it downloads an org package
-// from the vault, verifies its digest and size, and installs it as organization
-// content through the existing package import pipeline (R-25).
+// packageFetcher implements orgsync.PackageFetcher (R-25): it downloads an
+// organization package from the vault, verifies its declared size and digest,
+// and installs it as organization content through the existing package import
+// pipeline. The install runs as the system principal — organization content is
+// Core-internal state, not a user operation — and requires a trusted
+// signature, so a package signed by an unknown or revoked key is never
+// installed. A package this Core has already committed is skipped, keeping
+// repeated cycles from reinstalling the same content.
 type packageFetcher struct {
-	db          *storage.DB
-	blobs       *blobs.Store
-	coreVersion string
+	client    *orgsync.Client
+	db        *storage.DB
+	xfer      *transfers.Service
+	pkg       *packages.Service
+	sysID     string
+	machineID string
 }
 
-func (f *packageFetcher) FetchPackage(ctx context.Context, sha256 string, size int64) error {
-	// The syncer calls this after downloading the package bytes. The actual
-	// install goes through the package import pipeline. For now, this is the
-	// integration point: a future implementation will validate the digest and
-	// size, then call the package service to install as organization content.
-	// Until then, the package is acknowledged but not installed.
+var shaHex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func (f *packageFetcher) FetchPackage(ctx context.Context, sha string, size int64) error {
+	if !shaHex.MatchString(sha) || size <= 0 {
+		return errs.New(errs.PackageInvalid, "The bundle lists a package with an invalid digest or size.")
+	}
+	// Dedupe: a package this Core already committed is not installed again.
+	done, err := f.db.Read().CommittedImportByPackageHash(ctx, sha)
+	if err != nil {
+		return err
+	}
+	if done != nil {
+		return nil
+	}
+	body, err := f.client.FetchPackage(ctx, sha)
+	if err != nil {
+		return err
+	}
+	if int64(len(body)) != size {
+		return errs.New(errs.PackageInvalid, "The fetched package does not match its declared size.")
+	}
+	sum := sha256.Sum256(body)
+	if hex.EncodeToString(sum[:]) != sha {
+		return errs.New(errs.PackageInvalid, "The fetched package does not match its declared digest.")
+	}
+	// Stage the bytes as an upload transfer of the system principal: the
+	// import pipeline consumes a finished transfer, and Finish verifies the
+	// digest again before the content becomes a blob.
+	subj := authorization.Subject{PrincipalID: f.sysID, MachineID: f.machineID}
+	owner := transfers.Owner{Subject: subj}
+	caller := resources.Caller{Subject: subj}
+	x, err := f.xfer.Begin(ctx, owner, transfers.BeginInput{Direction: "upload", ContentSize: size, SHA256: sha,
+		MediaType: transfers.PackageMediaType, Purpose: transfers.PurposePackage})
+	if err != nil {
+		return err
+	}
+	if err := f.stage(ctx, owner, x.TransferID, body); err != nil {
+		return err
+	}
+	rep, err := f.pkg.Validate(ctx, caller, packages.ValidateInput{TransferID: x.TransferID, Operation: packages.OpInstallUpdate,
+		Scope: "organization", Activate: true, RequireTrusted: true})
+	if err != nil {
+		return err
+	}
+	prep, err := f.pkg.Prepare(ctx, caller, packages.ImportInput{ValidatedImportID: rep.ValidatedImportID, Operation: packages.OpInstallUpdate,
+		ExpectedChanges: rep.ExpectedChanges})
+	if err != nil {
+		return err
+	}
+	return f.db.WithTx(ctx, func(tx *storage.Tx) error {
+		_, err := f.pkg.Commit(ctx, tx, caller, prep)
+		return err
+	})
+}
+
+// stage uploads the package bytes to the transfer in order and finishes it.
+// A failed staging is cancelled, so no partial transfer lingers.
+func (f *packageFetcher) stage(ctx context.Context, owner transfers.Owner, id string, body []byte) error {
+	for off := int64(0); off < int64(len(body)); off += transfers.MaxChunkSize {
+		end := min(off+transfers.MaxChunkSize, int64(len(body)))
+		index := off / transfers.MaxChunkSize
+		if _, err := f.xfer.Upload(ctx, owner, id, index, off, body[off:end]); err != nil {
+			_, _ = f.xfer.Cancel(ctx, owner, id) // best effort
+			return err
+		}
+	}
+	if _, err := f.xfer.Finish(ctx, owner, id); err != nil {
+		return err
+	}
 	return nil
 }

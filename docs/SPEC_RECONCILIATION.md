@@ -793,7 +793,7 @@ Owner direction (2026-12-18): on an installation enrolled in an organization, or
 5. **Not implemented: resource payload transfer.** The bundle declares `resource_payloads` (ID, digest, size), but the spec defines no endpoint to fetch them. Core enforces the declared digest against any delivered content (R-22) but has no way to fetch it yet. It is an open question.
 ## R-25 Organization vault and resource delivery (approved)
 
-Owner decision (2026-12-18): each organization has a vault in the Compliance Engine holding its resources, and bundles link to them through packages. The refinements below were confirmed by the owner. Core's side is not implemented yet; it lands with Phase 12. The vault itself is Compliance Engine work.
+Owner decision (2026-12-18): each organization has a vault in the Compliance Engine holding its resources, and bundles link to them through packages. The refinements below were confirmed by the owner. Items 1-5 are implemented in Phase 12 (fetch, digest verification, trusted install through the existing package pipeline, `package` publisher trust role, dedupe); item 6 (removal/archival) is deferred to a focused follow-up because it needs a package→resource registry. The vault itself is Compliance Engine work.
 
 1. **Vault.** The Compliance Engine stores org resources as signed Synlibra packages (the existing package format). Each package is addressed by its SHA-256.
 2. **Package key.** Packages are signed by an org `package_publisher` key bound to the tenant, never by a policy key (policy keys sign policy only, as `EvaluateTrust` already enforces). The key is delivered through bundle `trust_updates` with a new role `package`, so it is authorized by the policy signer and can be rotated and revoked like the others.

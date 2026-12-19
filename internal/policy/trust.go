@@ -21,9 +21,12 @@ import (
 // Key roles. Recovery keys are `organization_policy` trust anchors marked
 // with this publisher value, because the anchor-kind constraint is fixed by
 // the schema and a recovery key is still an organization policy key.
+// Package keys are `package_publisher` anchors: they sign organization
+// packages (R-25), never policy, and are managed by policy keys only.
 const (
 	RolePolicy   = "policy"
 	RoleRecovery = "recovery"
+	RolePackage  = "package"
 )
 
 // Trust update actions (§12.6).
@@ -47,6 +50,9 @@ type TrustUpdate struct {
 
 // RoleOf returns the role of an anchor.
 func RoleOf(a *storage.TrustAnchor) string {
+	if a.Kind == "package_publisher" {
+		return RolePackage
+	}
 	if a.PublisherID != nil && *a.PublisherID == RoleRecovery {
 		return RoleRecovery
 	}
@@ -57,8 +63,8 @@ func invalidTrust(msg string) error { return Rejection(errs.PolicyInvalid, Reaso
 
 // validateTrustUpdateShape checks an update without reference to stored state.
 func validateTrustUpdateShape(u TrustUpdate) error {
-	if u.KeyID == "" || len(u.KeyID) > 128 || (u.Role != RolePolicy && u.Role != RoleRecovery) {
-		return invalidTrust("A trust update needs a key identifier and a role of policy or recovery.")
+	if u.KeyID == "" || len(u.KeyID) > 128 || (u.Role != RolePolicy && u.Role != RoleRecovery && u.Role != RolePackage) {
+		return invalidTrust("A trust update needs a key identifier and a role of policy, recovery or package.")
 	}
 	switch u.Action {
 	case ActionAdd:
@@ -94,6 +100,9 @@ type plannedUpdate struct {
 //   - a primary (policy) key can change policy keys only; recovery keys are
 //     changed only by a recovery key, so a compromised primary cannot remove
 //     the way back;
+//   - package publisher keys (R-25) are changed by policy keys only: they
+//     sign packages, never policy, and a recovery key has no business over
+//     them;
 //   - key identifiers are never reused;
 //   - revocation is final and retirement cannot resurrect a revoked key;
 //   - after the update at least one policy key must remain usable, or the
@@ -112,7 +121,7 @@ func planTrustUpdates(ctx context.Context, q storage.Q, b *Bundle, signerRole st
 	byKey := map[string]*storage.TrustAnchor{}
 	for i := range all {
 		a := &all[i]
-		if a.Kind == "organization_policy" && a.OrganizationID != nil && *a.OrganizationID == b.TenantID {
+		if (a.Kind == "organization_policy" || a.Kind == "package_publisher") && a.OrganizationID != nil && *a.OrganizationID == b.TenantID {
 			byKey[a.KeyID] = a
 		}
 	}
@@ -133,6 +142,9 @@ func planTrustUpdates(ctx context.Context, q storage.Q, b *Bundle, signerRole st
 		seen[u.KeyID] = true
 		if u.Role == RoleRecovery && signerRole != RoleRecovery {
 			return nil, invalidTrust("Only a recovery key can change recovery keys.")
+		}
+		if u.Role == RolePackage && signerRole != RolePolicy {
+			return nil, invalidTrust("Only a policy key can manage package publisher keys.")
 		}
 		a, exists := byKey[u.KeyID]
 		p := plannedUpdate{TrustUpdate: u}
@@ -183,7 +195,11 @@ func applyTrustUpdates(ctx context.Context, tx *storage.Tx, b *Bundle, plan []pl
 		switch p.Action {
 		case ActionAdd:
 			pub, _ := base64.StdEncoding.DecodeString(p.PublicKey)
-			a := &storage.TrustAnchor{ID: ids.New(), OrganizationID: &org, Kind: "organization_policy", KeyID: p.KeyID, Algorithm: "Ed25519",
+			kind := "organization_policy"
+			if p.Role == RolePackage {
+				kind = "package_publisher"
+			}
+			a := &storage.TrustAnchor{ID: ids.New(), OrganizationID: &org, Kind: kind, KeyID: p.KeyID, Algorithm: "Ed25519",
 				PublicKey: pub, Status: "active", ValidFrom: p.ValidFrom, ValidUntil: p.ValidUntil, IntroducedBy: &b.SigningKeyID}
 			if p.Role == RoleRecovery {
 				r := RoleRecovery

@@ -19,7 +19,7 @@ const module = "github.com/NMBR5sgit/Synlibra/"
 // rank: a package may import only packages of equal or lower rank.
 var rank = map[string]int{
 	"internal/errs": 0, "internal/ids": 0, "internal/clock": 0, "internal/canonjson": 0,
-	"internal/platform": 0, "internal/logging": 0, "internal/semver": 0,
+	"internal/platform": 0, "internal/logging": 0, "internal/semver": 0, "internal/features": 0,
 	"internal/config":  1,
 	"internal/storage": 2, "internal/storage/blobs": 2,
 	"internal/identity": 3, "internal/authorization": 3, "internal/audit": 3,

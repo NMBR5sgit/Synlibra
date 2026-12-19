@@ -111,18 +111,7 @@ func (c *Client) do(ctx context.Context, method, path, bearer, idem string, body
 		return errs.New(errs.SyncUnavailable, "The organization service answer is unreadable or too large.")
 	}
 	if resp.StatusCode/100 != 2 {
-		var e struct {
-			Code string `json:"code"`
-		}
-		_ = json.Unmarshal(data, &e)
-		se := &ServerError{Status: resp.StatusCode, Code: e.Code}
-		switch {
-		case resp.StatusCode == 401 || resp.StatusCode == 403:
-			return errs.Wrap(errs.SyncAuthFailed, "The organization service rejected this machine's credential.", se).WithDetails(map[string]any{"remote_code": e.Code})
-		case resp.StatusCode == 429 || resp.StatusCode >= 500:
-			return errs.Wrap(errs.SyncUnavailable, "The organization service is temporarily unavailable.", se)
-		}
-		return errs.Wrap(errs.SyncRejected, "The organization service rejected the request.", se).WithDetails(map[string]any{"remote_code": e.Code})
+		return serverError(resp, data)
 	}
 	if out != nil {
 		if err := json.Unmarshal(data, out); err != nil {
@@ -130,6 +119,22 @@ func (c *Client) do(ctx context.Context, method, path, bearer, idem string, body
 		}
 	}
 	return nil
+}
+
+// serverError maps a non-2xx answer to a stable error.
+func serverError(resp *http.Response, data []byte) error {
+	var e struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(data, &e)
+	se := &ServerError{Status: resp.StatusCode, Code: e.Code}
+	switch {
+	case resp.StatusCode == 401 || resp.StatusCode == 403:
+		return errs.Wrap(errs.SyncAuthFailed, "The organization service rejected this machine's credential.", se).WithDetails(map[string]any{"remote_code": e.Code})
+	case resp.StatusCode == 429 || resp.StatusCode >= 500:
+		return errs.Wrap(errs.SyncUnavailable, "The organization service is temporarily unavailable.", se)
+	}
+	return errs.Wrap(errs.SyncRejected, "The organization service rejected the request.", se).WithDetails(map[string]any{"remote_code": e.Code})
 }
 
 // Enroll presents an invitation; the invitation token is the credential.
@@ -276,9 +281,31 @@ func (c *Client) ReportRecovery(ctx context.Context, r RecoveryReport) error {
 	return c.do(ctx, "POST", "/sync/v1/recovery/status", c.Credential, "", r, nil)
 }
 
-// FetchPackage downloads an organization package from the vault (R-25).
+// maxPackageBytes bounds a package download: the platform maximum package
+// size (RPS §3.3). The JSON limit of do does not apply to archive bytes.
+const maxPackageBytes = 512 << 20
+
+// FetchPackage downloads an organization package from the vault (R-25). The
+// answer is the raw archive, not JSON, so it does not go through do.
 func (c *Client) FetchPackage(ctx context.Context, sha256 string) ([]byte, error) {
-	var out []byte
-	err := c.do(ctx, "GET", "/sync/v1/packages/"+sha256, c.Credential, "", nil, &out)
-	return out, err
+	req, err := http.NewRequestWithContext(ctx, "GET", c.BaseURL+"/sync/v1/packages/"+sha256, nil)
+	if err != nil {
+		return nil, errs.Wrap(errs.SyncRejected, "The request cannot be built.", err)
+	}
+	if c.Credential != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Credential)
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, errs.Wrap(errs.SyncUnavailable, "The organization service cannot be reached.", err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxPackageBytes+1))
+	if err != nil || len(data) > maxPackageBytes {
+		return nil, errs.New(errs.SyncUnavailable, "The organization service answer is unreadable or too large.")
+	}
+	if resp.StatusCode/100 != 2 {
+		return nil, serverError(resp, data)
+	}
+	return data, nil
 }

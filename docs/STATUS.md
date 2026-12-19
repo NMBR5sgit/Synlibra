@@ -29,15 +29,22 @@ Last updated: 2026-12-18. Roadmap: Consolidated Implementation Handoff §25-37.
 | 7 | Matching + rule evaluation (Tier 1 / Tier 2) | **Complete**: `synlibra.match` three-valued evaluation, verified context, status registry, evaluation pipeline (`internal/evaluation`): Tier 1 with declared unknown behavior, deterministic Tier 2, authorized transitive dependencies, authority/conflicts/supersession, acknowledgment requirements, byte budgets, integrity/validity re-checks, snapshot reads, audit (R-17). API methods in Phase 8 |
 | 8 | Complete Core API | **Mostly complete**: esource.retrieve, esource.evaluate_rules, cknowledgment.get_status/submit, policy.get_status/get_requirements, changes.get_since, udit.get_events, maintenance.health_check + schemas, blob GC (synlibra-core gc) (R-18). Restore and a resource trust-change method are deferred |
 | 9 | Agent integration contract | **Complete**: gent.register (person-only, delegated scoped grants, level 1), gent.get_status, gent.heartbeat, envelope session binding with machine/person/status checks, synlibra-core agent-set-level, schemas (R-19) |
-| 10 | Enrollment + policy sync (open protocol + Core client; MIT) | **Done for the Core client** (R-20, R-21): signed bundle verification, anti-rollback, atomic activation, freshness, requirement source, invitation enrollment, TLS 1.3 sync client, audit upload with durable acknowledgment, backoff, subscription states. Organization rules override local settings and always win conflicts; bundle mandatory resources and resource restrictions are enforced (R-22). Credential renewal with proof of key possession and organization key rotation, revocation and recovery are implemented (R-23). Machine health reports are sent each cycle (R-24). Restore is implemented (DB A12 steps 1-9, R-26 anti-rollback). Recovery status report is sent each cycle (R-26). Resource trust-change method is implemented (R-26). Org vault package fetch is wired (R-25). **Remaining:** package install pipeline integration, storage/client restrictions and enforcement settings (stored, not enforced) |
+| 10 | Enrollment + policy sync (open protocol + Core client; MIT) | **Done for the Core client** (R-20, R-21): signed bundle verification, anti-rollback, atomic activation, freshness, requirement source, invitation enrollment, TLS 1.3 sync client, audit upload with durable acknowledgment, backoff, subscription states. Organization rules override local settings and always win conflicts; bundle mandatory resources and resource restrictions are enforced (R-22). Credential renewal with proof of key possession and organization key rotation, revocation and recovery are implemented (R-23). Machine health reports are sent each cycle (R-24). Restore is implemented (DB A12 steps 1-9, R-26 anti-rollback). Recovery status report is sent each cycle (R-26). Resource trust-change method is implemented (R-26). Org vault packages are fetched, digest-verified and installed as organization content through the package import pipeline, with a `package` publisher trust role and per-digest dedupe (R-25 §1-5). **Remaining:** R-25 §6 removal/archival, storage/client restrictions and enforcement settings (stored, not enforced) |
 | 11 | Compliance Engine integration contract (server is the separate paid product, R-12) | Not started |
 | 12 | Hardening | Not started |
 
 ## Latest test results
 
 `./scripts/regression.ps1` on Windows 11, Go 1.27.4, 2026-12-18:
-**183 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
-Twenty-two packages. Phase 7 added evaluator tests (every operator, three-valued logic, null/missing/empty,
+**268 passed, 0 failed**, `gofmt` + `go vet` clean (also `GOOS=linux`/`darwin` vet).
+Twenty-two packages. Phase 12 added verified restore tests (round trip, rollback flagging,
+refusals, audit, protected anti-rollback value), recovery status report tests (content,
+refusal, edge states), `resource.trust_change` coverage, and the organization package
+install suite: a full sync cycle that installs a signed org package under its original
+identifier in the organization scope and dedupes a second cycle, refusal cycles for a
+corrupt-digest and an unsigned package, and `package` publisher key rotation rules
+(policy-only management, no policy-key lockout counting, no reuse). The canonical feature
+list is pinned against the API's advertised features. Phase 7 added evaluator tests (every operator, three-valued logic, null/missing/empty,
 normalization, invalid definitions, context rejection and limits, status mappings) and engine tests on a
 real database (Tier 1 unknown behaviors, Tier 2 order, triggers, explicit IDs, exclusions, authorization
 filtering, dependency chains and limits, tampered content, validity and lifecycle, conflicts and

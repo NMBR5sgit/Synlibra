@@ -17,6 +17,7 @@ import (
 
 	"github.com/NMBR5sgit/Synlibra/internal/api/protocol"
 	"github.com/NMBR5sgit/Synlibra/internal/errs"
+	"github.com/NMBR5sgit/Synlibra/internal/features"
 	"github.com/NMBR5sgit/Synlibra/internal/ids"
 	"github.com/NMBR5sgit/Synlibra/internal/ipc"
 	"github.com/NMBR5sgit/Synlibra/internal/platform"
@@ -157,6 +158,17 @@ func TestHelloNegotiation(t *testing.T) {
 	wantCode(t, c.Negotiate(ctxT(t), "x", "1", nil), errs.APIInvalidRequest)
 	if err := c.Call(ctxT(t), "system.health", nil, map[string]any{}, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestFeaturesMatchCanonicalList pins the canonical feature list — used by
+// the organization-sync pipeline to validate package compatibility — against
+// the features the server derives from its registered methods.
+func TestFeaturesMatchCanonicalList(t *testing.T) {
+	f := newFixture(t, DefaultLimits(), true, nil)
+	want := strings.Join(features.List(), ",")
+	if got := strings.Join(f.srv.Features(), ","); got != want {
+		t.Fatalf("canonical feature list does not match advertised features:\n canonical: %s\n advertised:  %s", want, got)
 	}
 }
 

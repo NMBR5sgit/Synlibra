@@ -226,6 +226,23 @@ func (q Q) GetImportJob(ctx context.Context, id string) (*ImportJob, error) {
 	return &j, nil
 }
 
+// CommittedImportByPackageHash returns the newest committed import job for
+// a package hash, or nil when this exact package was never committed here.
+// The organization sync uses it to skip packages it already installed (R-25).
+func (q Q) CommittedImportByPackageHash(ctx context.Context, hash string) (*ImportJob, error) {
+	var j ImportJob
+	err := q.q.QueryRowContext(ctx, "SELECT "+importCols+" FROM import_jobs WHERE package_hash = ? AND status = 'committed' ORDER BY created_at DESC, id DESC LIMIT 1", hash).
+		Scan(&j.ID, &j.PackageHash, &j.Source, &j.Operation, &j.Status, &j.ValidationReportJSON, &j.CreatedAt, &j.UpdatedAt, &j.CreatedBy, &j.CommittedAt,
+			&j.AgentInstanceID, &j.PackageBlob, &j.OptionsHash, &j.ExpiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, classify(err, "import job cannot be read")
+	}
+	return &j, nil
+}
+
 // SetImportJobStatus moves a job from one status to another
 // (compare-and-swap, so a validated import commits at most once).
 func (t *Tx) SetImportJobStatus(ctx context.Context, id, from, to string) error {
