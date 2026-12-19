@@ -390,3 +390,114 @@ func TestOrgPackageInstallRefusals(t *testing.T) {
 		t.Fatal("untrusted package left an import job")
 	}
 }
+
+// TestOrgPackageFetchFailureAndRetry proves the R-25 failure recovery: a vault
+// that cannot be reached yields an advisory error and a completed cycle, with
+// nothing installed and no partial state; the next cycle retries the fetch —
+// dedupe only skips committed packages — and installs the package once the
+// vault recovers. The failure is confined to the package: the policy bundle
+// of the same cycle (including its trust key) still activates.
+func TestOrgPackageFetchFailureAndRetry(t *testing.T) {
+	ctx := context.Background()
+	cfg := testConfig(t)
+	inst, err := Open(ctx, cfg, OpenOptions{Init: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+
+	policyPub, policyPriv, _ := ed25519.GenerateKey(rand.Reader)
+	pkgPub, pkgPriv, _ := ed25519.GenerateKey(rand.Reader)
+	tenant, resID := ids.New(), ids.New()
+	archive := buildOrgPackage(t, "pkg-key-1", pkgPriv, resID, true)
+	sum := sha256.Sum256(archive)
+	pkgSHA := hex.EncodeToString(sum[:])
+
+	doc := orgBundleDoc(tenant, "org-key-1", 1, 0,
+		[]any{map[string]any{"sha256": pkgSHA, "size": int64(len(archive))}},
+		[]any{map[string]any{"action": "add", "key_id": "pkg-key-1", "role": "package",
+			"public_key": base64.StdEncoding.EncodeToString(pkgPub), "valid_from": "2020-01-01T00:00:00.000Z", "valid_until": nil}})
+	bundleRaw, bundleSig, err := policy.Issue(policyPriv, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundleID := doc["policy_bundle_id"].(string)
+
+	var vaultUp atomic.Bool // false: the vault refuses package downloads
+	var pkgHits int64
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/sync/v1/enroll":
+			_ = json.NewEncoder(w).Encode(map[string]any{"tenant_id": tenant, "credential": "cred-1", "subscription_state": "active"})
+		case "/sync/v1/policy/latest":
+			_ = json.NewEncoder(w).Encode(map[string]any{"sequence": 1, "policy_bundle_id": bundleID, "subscription_state": "active"})
+		case "/sync/v1/policy/" + bundleID:
+			_ = json.NewEncoder(w).Encode(map[string]any{"bundle": json.RawMessage(bundleRaw), "signature": bundleSig})
+		case "/sync/v1/packages/" + pkgSHA:
+			atomic.AddInt64(&pkgHits, 1)
+			if !vaultUp.Load() {
+				w.WriteHeader(http.StatusInternalServerError)
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": "SYNC_INTERNAL_ERROR"})
+				return
+			}
+			_, _ = w.Write(archive)
+		case "/sync/v1/audit/batch":
+			var b orgsync.AuditBatch
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			_ = json.NewEncoder(w).Encode(map[string]any{"batch_id": b.BatchID, "highest_contiguous_sequence": b.LastSequence, "durably_stored": true})
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]any{"subscription_state": "active"})
+		}
+	}))
+	defer srv.Close()
+
+	inv := &orgsync.Invite{InvitationID: ids.New(), TenantID: tenant, SyncURL: srv.URL, Token: "t", ExpiresAt: "2099-01-01T00:00:00.000Z",
+		PolicyKeys: []orgsync.PolicyKey{{KeyID: "org-key-1", PublicKey: base64.StdEncoding.EncodeToString(policyPub), ValidFrom: "2020-01-01T00:00:00.000Z"}}}
+	value, _ := orgsync.EncodeInvite(inv)
+	if err := inst.Enroll(ctx, value, "1.2.0", srv.Client()); err != nil {
+		t.Fatal(err)
+	}
+	s, err := inst.Syncer(ctx, "1.2.0", srv.Client())
+	if err != nil || s == nil {
+		t.Fatalf("syncer: %v %v", s, err)
+	}
+	// Cycle 1: the bundle activates, but the vault refuses the package.
+	res1, err := s.Once(ctx)
+	if err != nil {
+		t.Fatalf("cycle 1: %v", err)
+	}
+	if res1.PackageError != string(errs.SyncUnavailable) {
+		t.Fatalf("cycle 1 package advisory: %q", res1.PackageError)
+	}
+	if pkgHits != 1 {
+		t.Fatalf("package fetched %d times", pkgHits)
+	}
+	if r, _ := inst.DB.Read().GetResource(ctx, resID); r != nil {
+		t.Fatal("resource installed despite the failed fetch")
+	}
+	if j, _ := inst.DB.Read().CommittedImportByPackageHash(ctx, pkgSHA); j != nil {
+		t.Fatal("failed fetch left a committed import job")
+	}
+	// The failure is confined to the package: the bundle's trust key is in.
+	as, _ := inst.DB.Read().TrustAnchorsByKey(ctx, "pkg-key-1")
+	if len(as) != 1 || as[0].Kind != "package_publisher" {
+		t.Fatalf("package anchor %+v", as)
+	}
+	// Cycle 2: the vault recovers; the same active bundle is retried and the
+	// package installs.
+	vaultUp.Store(true)
+	res2, err := s.Once(ctx)
+	if err != nil {
+		t.Fatalf("cycle 2: %v", err)
+	}
+	if res2.PackageError != "" {
+		t.Fatalf("cycle 2 package advisory: %s", res2.PackageError)
+	}
+	if pkgHits != 2 {
+		t.Fatalf("package retried %d times", pkgHits)
+	}
+	if r, _ := inst.DB.Read().GetResource(ctx, resID); r == nil || r.LifecycleState != "active" {
+		t.Fatal("resource not installed after the vault recovered")
+	}
+}

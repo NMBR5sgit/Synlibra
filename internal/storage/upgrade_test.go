@@ -106,3 +106,66 @@ func TestUpgradeV2ToV3Packages(t *testing.T) {
 		t.Fatal("status CAS from the wrong state succeeded")
 	}
 }
+
+// A schema-v3 database (Phase 6-8 builds) upgrades to the latest version:
+// existing data survives, the sync state singleton appears with its defaults,
+// the credential columns added in v5 are usable, and the audit-acknowledgment
+// monotonicity trigger is live.
+func TestUpgradeV3ToV5SyncTables(t *testing.T) {
+	ctx := context.Background()
+	p := filepath.Join(t.TempDir(), "core.db")
+	v3, err := Open(ctx, p, Options{Create: true, Migrations: Embedded()[:3]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := ids.New()
+	err = v3.WithTx(ctx, func(tx *Tx) error {
+		if err := tx.SetSetting(ctx, SettingCoreInstanceID, ids.New(), nil); err != nil {
+			return err
+		}
+		return tx.InsertPrincipal(ctx, &Principal{ID: pid, Type: "local_user", DisplayName: "u", Source: "local", Status: "active"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v3.Close()
+	d, err := Open(ctx, p, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if v, _ := d.SchemaVersion(ctx); v != LatestVersion() {
+		t.Fatalf("schema version %d", v)
+	}
+	if pr, _ := d.Read().GetPrincipal(ctx, pid); pr == nil {
+		t.Fatal("data lost in upgrade")
+	}
+	// The singleton from migration 0004 exists with defaults.
+	ss, err := d.Read().GetSyncState(ctx)
+	if err != nil || ss.SubscriptionState != "active" || ss.CredentialExpiresAt != nil || ss.LastRemoteCode != nil {
+		t.Fatalf("sync state after upgrade: %+v %v", ss, err)
+	}
+	// The v5 columns round-trip, and the acknowledgment trigger is live.
+	err = d.WithTx(ctx, func(tx *Tx) error {
+		ss.CredentialExpiresAt = ptr("2027-01-01T00:00:00.000Z")
+		ss.LastRemoteCode = ptr("SYNC_INTERNAL_ERROR")
+		return tx.PutSyncState(ctx, ss)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ss, err = d.Read().GetSyncState(ctx)
+	if err != nil || ss.CredentialExpiresAt == nil || *ss.CredentialExpiresAt != "2027-01-01T00:00:00.000Z" ||
+		ss.LastRemoteCode == nil || *ss.LastRemoteCode != "SYNC_INTERNAL_ERROR" {
+		t.Fatalf("credential columns: %+v %v", ss, err)
+	}
+	err = d.WithTx(ctx, func(tx *Tx) error {
+		ss.AuditAckedSequence = -1
+		return tx.PutSyncState(ctx, ss)
+	})
+	if err == nil {
+		t.Fatal("audit acknowledgment moved backward after upgrade")
+	}
+}
+
+func ptr(s string) *string { return &s }
