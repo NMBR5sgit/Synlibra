@@ -60,6 +60,11 @@ type Result struct {
 	// report; HealthError carries the stable code when it did not.
 	HealthReported bool
 	HealthError    string
+	// RecoveryReported is true when the service accepted this cycle's
+	// recovery status report; RecoveryError carries the stable code when
+	// it did not (R-26).
+	RecoveryReported bool
+	RecoveryError    string
 }
 
 func (s *Syncer) jitter() float64 {
@@ -178,6 +183,13 @@ func (s *Syncer) cycle(ctx context.Context, st *storage.SyncState, ps *storage.P
 		return err
 	}
 	setSub(hb.SubscriptionState)
+	// Recovery is advisory too: a service that refuses it must not stop the
+	// cycle (R-26).
+	if err := s.Client.ReportRecovery(ctx, s.BuildRecoveryReport(ctx)); err != nil {
+		res.RecoveryError = string(errs.CodeOf(err))
+	} else {
+		res.RecoveryReported = true
+	}
 	// Health is advisory: a service that cannot take it must not stop policy
 	// and audit flowing, so a failure is reported, not returned.
 	if err := s.Client.ReportHealth(ctx, s.BuildHealth(ctx)); err != nil {

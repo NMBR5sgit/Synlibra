@@ -243,3 +243,35 @@ type HealthReport struct {
 func (c *Client) ReportHealth(ctx context.Context, h HealthReport) error {
 	return c.do(ctx, "POST", "/sync/v1/health", c.Credential, "", h, nil)
 }
+
+// Recovery states a machine reports about itself (R-26, CORE API 7.1).
+const (
+	RecoveryHealthy    = "healthy"
+	RecoveryDegraded   = "degraded"
+	RecoveryUnhealthy  = "unhealthy"
+	RecoveryRequired   = "recovery_required"
+	RecoveryValidation = "recovery_validation"
+)
+
+// RecoveryReport is the /sync/v1/recovery/status body (R-26).
+type RecoveryReport struct {
+	MachineID        string   `json:"machine_id"`
+	ReportedAt       string   `json:"reported_at"`
+	State            string   `json:"state"`
+	Reasons          []string `json:"reasons"`
+	CoreVersion      string   `json:"core_version"`
+	PolicySequence   int64    `json:"policy_sequence"`
+	LastVerifiedAt   *string  `json:"last_policy_verified_at"`
+	PolicyRollback   bool     `json:"policy_rollback"`
+	RestoreCompleted *string  `json:"restore_completed_at"`
+	RestoreSource    *string  `json:"restore_source"`
+	AuditQueueDepth  int64    `json:"audit_queue_depth"`
+	SyncFailures     int64    `json:"sync_consecutive_failures"`
+	LastErrorCode    *string  `json:"last_error_code"`
+	LastRemoteCode   *string  `json:"last_remote_code"`
+	ResyncRequired   bool     `json:"resync_required"`
+}
+
+func (c *Client) ReportRecovery(ctx context.Context, r RecoveryReport) error {
+	return c.do(ctx, "POST", "/sync/v1/recovery/status", c.Credential, "", r, nil)
+}

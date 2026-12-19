@@ -46,27 +46,29 @@ type refServer struct {
 	latestID   string
 	sub        string
 	// audit
-	stored      map[int64]bool
-	ackLimit    int64 // 0 = accept all; else accept only up to this sequence
-	failAudit   int   // fail this many audit calls with 500 after storing
-	calls       map[string]int
-	batchIDs    []string
-	idemSeen    map[string]int
-	policyAcks  []PolicyAck
-	heartbeats  int
-	forceStatus int
-	badExpiry   bool
-	healths     []HealthReport
-	healthFail  bool
-	notDurable  bool
-	machinePub  ed25519.PublicKey
-	credSeq     int
-	credTTL     time.Duration
-	now         func() time.Time
-	expired     bool
-	revoked     bool
-	nonces      map[string]bool
-	overclaim   int64
+	stored       map[int64]bool
+	ackLimit     int64 // 0 = accept all; else accept only up to this sequence
+	failAudit    int   // fail this many audit calls with 500 after storing
+	calls        map[string]int
+	batchIDs     []string
+	idemSeen     map[string]int
+	policyAcks   []PolicyAck
+	heartbeats   int
+	forceStatus  int
+	badExpiry    bool
+	recoveryFail bool
+	recoveries   []RecoveryReport
+	healths      []HealthReport
+	healthFail   bool
+	notDurable   bool
+	machinePub   ed25519.PublicKey
+	credSeq      int
+	credTTL      time.Duration
+	now          func() time.Time
+	expired      bool
+	revoked      bool
+	nonces       map[string]bool
+	overclaim    int64
 }
 
 func newRef(t *testing.T) *refServer {
@@ -144,6 +146,15 @@ func (r *refServer) handle(w http.ResponseWriter, q *http.Request) {
 		var a PolicyAck
 		_ = json.NewDecoder(q.Body).Decode(&a)
 		r.policyAcks = append(r.policyAcks, a)
+		r.write(w, 200, map[string]any{})
+	case q.URL.Path == "/sync/v1/recovery/status":
+		if r.recoveryFail {
+			r.write(w, 404, map[string]any{"code": "SYNC_NOT_FOUND"})
+			return
+		}
+		var rr RecoveryReport
+		_ = json.NewDecoder(q.Body).Decode(&rr)
+		r.recoveries = append(r.recoveries, rr)
 		r.write(w, 200, map[string]any{})
 	case q.URL.Path == "/sync/v1/health":
 		if r.healthFail {
@@ -1063,5 +1074,78 @@ func TestHealthEdgeStates(t *testing.T) {
 	})
 	if h := e.s.BuildHealth(ctx); h.PolicyFresh || !slices.Contains(h.Reasons, "policy_stale") {
 		t.Fatalf("no deadline: %+v", h)
+	}
+}
+
+func TestRecoveryReport(t *testing.T) {
+	e := newEnv(t)
+	e.ref.publish(t, 1, 0, nil)
+	e.enroll()
+	r, err := e.sync()
+	if err != nil || !r.RecoveryReported || len(e.ref.recoveries) != 1 {
+		t.Fatalf("recovery not sent: %v %+v", err, r)
+	}
+	rr := e.ref.recoveries[0]
+	if rr.MachineID != e.machine || rr.State != RecoveryHealthy || rr.PolicySequence != 1 || rr.Reasons == nil {
+		t.Fatalf("report %+v", rr)
+	}
+	// A report carries codes and counters only.
+	b, _ := json.Marshal(rr)
+	for _, bad := range []string{"prompt", "secret", "token", "content", "conversation"} {
+		if strings.Contains(strings.ToLower(string(b)), bad) {
+			t.Fatalf("report mentions %q: %s", bad, b)
+		}
+	}
+}
+
+func TestRecoveryRefusalDoesNotStopSync(t *testing.T) {
+	e := newEnv(t)
+	e.ref.publish(t, 1, 0, nil)
+	e.enroll()
+	e.ref.recoveryFail = true
+	r, err := e.sync()
+	if err != nil || r.RecoveryReported || r.RecoveryError == "" || e.ref.heartbeats == 0 {
+		t.Fatalf("a recovery refusal broke the cycle: %v %+v", err, r)
+	}
+}
+
+func TestRecoveryEdgeStates(t *testing.T) {
+	e := newEnv(t)
+	e.enroll()
+	h := (&Syncer{DB: e.db, MachineID: e.machine, CoreVersion: "1.2.0"}).BuildRecoveryReport(ctx)
+	if !slices.Contains(h.Reasons, "no_policy_active") {
+		t.Fatalf("no policy: %+v", h)
+	}
+	e.ref.publish(t, 1, 0, nil)
+	e.ref.forceStatus = 503
+	if _, err := e.sync(); err == nil {
+		t.Fatal("expected failure")
+	}
+	h = e.s.BuildRecoveryReport(ctx)
+	if !slices.Contains(h.Reasons, "sync_failing") || h.SyncFailures != 1 {
+		t.Fatalf("after failure: %+v", h)
+	}
+}
+
+func TestRecoveryUnhealthyAndRemoteCode(t *testing.T) {
+	e := newEnv(t)
+	e.ref.publish(t, 1, 0, nil)
+	e.enroll()
+	// A remote code is reported as a reason.
+	e.db.WithTx(ctx, func(tx *storage.Tx) error {
+		st, _ := tx.Q.GetSyncState(ctx)
+		st.LastRemoteCode = &[]string{"SYNC_POLICY_STALE"}[0]
+		return tx.PutSyncState(ctx, st)
+	})
+	h := e.s.BuildRecoveryReport(ctx)
+	if !slices.Contains(h.Reasons, "remote:SYNC_POLICY_STALE") {
+		t.Fatalf("remote code: %+v", h.Reasons)
+	}
+	// An unreadable database: the report is unhealthy, not a panic.
+	e2 := newEnv(t)
+	e2.db.Close()
+	h = (&Syncer{DB: e2.db, MachineID: e2.machine, CoreVersion: "1.2.0"}).BuildRecoveryReport(ctx)
+	if h.State != RecoveryUnhealthy || !slices.Contains(h.Reasons, "database_unreadable") {
+		t.Fatalf("unhealthy: %+v", h)
 	}
 }
