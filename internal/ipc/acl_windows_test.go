@@ -37,11 +37,22 @@ func TestPipeDACL(t *testing.T) {
 	}
 	s := sd.String()
 	t.Logf("pipe DACL: %s", s)
-	for _, want := range []string{"D:P", "(D;;GA;;;NU)", "(A;;GA;;;" + me(t) + ")", "(A;;GA;;;SY)"} {
-		// GA may be reported expanded as FA for file objects.
-		if !strings.Contains(s, want) && !strings.Contains(s, strings.Replace(want, ";GA;", ";FA;", 1)) {
+	// GA may be reported expanded as FA for file objects.
+	has := func(want string) bool {
+		return strings.Contains(s, want) || strings.Contains(s, strings.Replace(want, ";GA;", ";FA;", 1))
+	}
+	for _, want := range []string{"D:P", "(D;;GA;;;NU)", "(A;;GA;;;SY)"} {
+		if !has(want) {
 			t.Errorf("DACL %s missing %s", s, want)
 		}
+	}
+	// The user ACE's trustee is the SID passed to Listen, but Windows renders
+	// the local administrator account (RID 500) with the SDDL alias LA instead
+	// of the raw SID — CI Windows runners execute the job as that account —
+	// so accept either rendering of the same principal.
+	user := me(t)
+	if !has("(A;;GA;;;"+user+")") && !(strings.HasSuffix(user, "-500") && has("(A;;GA;;;LA)")) {
+		t.Errorf("DACL %s missing an allow ACE for user %s", s, user)
 	}
 	for _, bad := range []string{";;;WD)", ";;;BU)", ";;;AU)", ";;;AN)"} {
 		if strings.Contains(s, bad) {
